@@ -261,7 +261,7 @@ const consolidateRelationships = (
   relationships: Relationship[],
   survivorId: string,
   mergedId: string,
-): Relationship[] => {
+): Result<Relationship[]> => {
   const consolidated = new Map<string, Relationship>()
 
   for (const relationship of relationships) {
@@ -274,12 +274,39 @@ const consolidateRelationships = (
 
     const key = mergeRelationshipKey(rewritten)
     const current = consolidated.get(key)
-    if (!current || (isAutomaticRelationship(current) && !isAutomaticRelationship(rewritten))) {
+    if (!current) {
       consolidated.set(key, rewritten)
+      continue
     }
+
+    for (const field of ['sourceUrl', 'status'] as const) {
+      const first = current[field]
+      const second = rewritten[field]
+      const manualStatusConflict = field !== 'status' ||
+        (!isAutomaticRelationship(current) && !isAutomaticRelationship(rewritten))
+      if (first && second && first !== second && manualStatusConflict) {
+        return { ok: false, error: error(
+          'relationship-merge-conflict',
+          `Die Beziehungen enthalten widersprüchliche ${field === 'sourceUrl' ? 'Quellen' : 'Statuswerte'}. Bitte vor der Fusion abgleichen.`,
+          field,
+          current.id,
+        ) }
+      }
+    }
+    const preferred = isAutomaticRelationship(current) && !isAutomaticRelationship(rewritten)
+      ? rewritten
+      : current
+    const startDate = mergePartialDates(current.startDate ?? null, rewritten.startDate ?? null, 'startDate', preferred.id)
+    if (!startDate.ok) return startDate
+    consolidated.set(key, {
+      ...preferred,
+      sourceUrl: current.sourceUrl ?? rewritten.sourceUrl,
+      comment: mergeComments(current.comment, rewritten.comment),
+      ...(preferred.type === 'marriage' ? { startDate: startDate.value } : {}),
+    })
   }
 
-  return [...consolidated.values()]
+  return { ok: true, value: [...consolidated.values()] }
 }
 
 const hasTooManyParents = (document: FamilyTreeDocument): string | null => {
@@ -397,12 +424,15 @@ export const mergePersons = (
   const personResult = mergePersonData(survivor, merged)
   if (!personResult.ok) return personResult
 
+  const relationships = consolidateRelationships(document.relationships, survivorId, mergedId)
+  if (!relationships.ok) return relationships
+
   const candidate: FamilyTreeDocument = {
     ...document,
     persons: document.persons
       .filter((person) => person.id !== mergedId)
       .map((person) => person.id === survivorId ? personResult.value : person),
-    relationships: consolidateRelationships(document.relationships, survivorId, mergedId),
+    relationships: relationships.value,
   }
   const synchronized = synchronizeInferredRelationships(candidate)
   const childWithTooManyParents = hasTooManyParents(synchronized)

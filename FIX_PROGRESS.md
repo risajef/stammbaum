@@ -1,0 +1,27 @@
+# Stammbaum review fixes
+
+Source: parent repository `STAMMBAUM_REVIEW.md`, reviewed 6 November 2026 at `c24810e`.
+Scope: this subrepository only. Do not update parent website files, stage/commit the parent submodule pointer, publish, or push.
+Each fix receives a separate commit with its regression evidence and progress update. Commit subjects identify the fix; `git log --oneline` records hashes.
+
+| Finding | Status | Evidence |
+| --- | --- | --- |
+| F1 Relationship evidence lost on merge | Done | Red: compatible evidence and conflicting source/status regressions failed. Green: all 195 unit tests pass; compatible dates/comments/sources preserved, conflicts rejected in both relationship orders. |
+| F2 Asynchronous file revision races | Pending | |
+| F3 Successful edits produce unsaveable documents | Pending | |
+| F4 Duplicate marriages accepted on import | Pending | |
+| F5 Invalid ancestry/inference and inconsistent parent limits | Pending | |
+| F6 Domain/YAML/script validation disagreement | Pending | |
+| F7 Synthetic graph ID collisions | Pending | |
+| A1 Application command and state boundaries | Pending | |
+| A2 Structural layout and duplicate matching cost | Pending | |
+| T1 Intermittent canvas readiness test | Pending | |
+| T2 Verification commands, CI, production smoke, generated output and test docs | Pending | |
+
+## Policy and test boundaries
+
+Proposed: preserve compatible metadata and reject conflicting relationship evidence; apply consistent ancestry and parent policies; test public domain operations, YAML round trips, rendered application workflows, exported script functions and browser behavior. Confirmed by the user on 6 November 2026.
+
+## Starting state
+
+Subrepo clean at `c24810e5122d20f3a93ecf3bde0be11d0940cc36`. Existing review: build passes; 191 unit tests pass on rerun after one intermittent rendering-readiness failure; both script-test files and all 32 Chromium tests pass.

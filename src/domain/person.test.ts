@@ -507,3 +507,44 @@ describe('person domain operations', () => {
     })
   })
 })
+
+
+describe('relationship evidence during person merge', () => {
+  it('preserves compatible relationship evidence in either relationship order', () => {
+    for (const reverse of [false, true]) {
+      const relationships = [
+        mergeRelationship('r1', 'marriage', 'a', 'spouse', { startDate: '1900', comment: 'Register A' }),
+        mergeRelationship('r2', 'marriage', 'b', 'spouse', { startDate: '1900-05', sourceUrl: 'https://example.org/source', comment: 'Register B' }),
+      ]
+      const result = mergePersons(mergeDocument(
+        [mergePerson('a'), mergePerson('b'), mergePerson('spouse', { gender: 'man' })],
+        reverse ? relationships.reverse() : relationships,
+      ), 'a', 'b')
+      expect(result.ok).toBe(true)
+      if (!result.ok) continue
+      expect(result.value.relationships[0]).toMatchObject({ startDate: '1900-05', sourceUrl: 'https://example.org/source' })
+      expect(result.value.relationships[0]?.comment).toContain('Register A')
+      expect(result.value.relationships[0]?.comment).toContain('Register B')
+    }
+  })
+})
+
+it.each([
+  ['sourceUrl', { sourceUrl: 'https://one.example' }, { sourceUrl: 'https://two.example' }],
+  ['status', { status: 'explicit' }, { status: 'inferred' }],
+  ['startDate', { startDate: '1900' }, { startDate: '1901' }],
+] as const)('rejects conflicting relationship %s atomically in either order', (field, first, second) => {
+  for (const reverse of [false, true]) {
+    const relationships = [
+      mergeRelationship('r1', 'marriage', 'a', 'spouse', first),
+      mergeRelationship('r2', 'marriage', 'b', 'spouse', second),
+    ]
+    const document = mergeDocument(
+      [mergePerson('a'), mergePerson('b'), mergePerson('spouse', { gender: 'man' })],
+      reverse ? relationships.reverse() : relationships,
+    )
+    const original = structuredClone(document)
+    expect(mergePersons(document, 'a', 'b')).toMatchObject({ ok: false, error: { field } })
+    expect(document).toEqual(original)
+  }
+})
