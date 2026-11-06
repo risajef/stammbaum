@@ -35,13 +35,14 @@ import type {
   Relationship,
 } from './domain/types'
 import {
+  createFamilyTreeProjector,
   findCollapsibleChildGroup,
   findCommonChildren,
-  getPersonGenerations,
   projectFamilyTree,
   type ChildGroup,
   type GraphSelection,
 } from './graph/graph-projection'
+import { getPersonGenerations } from './graph/family-layout'
 import {
   filterFamilyTreeDocument,
   findDuplicatePersonPairs,
@@ -261,23 +262,13 @@ function App() {
     () => findDuplicatePersonPairs(document, personGenerations),
     [document, personGenerations],
   )
+  const projectView = useMemo(
+    () => createFamilyTreeProjector(document, viewOptions, activeChildGroups),
+    [document, viewOptions, activeChildGroups],
+  )
   const projection = useMemo(
-    () => projectFamilyTree(
-      document,
-      selection,
-      viewChanged ? emptyPositionOverrides : temporaryPositions,
-      viewOptions,
-      activeChildGroups,
-    ),
-    [
-      activeChildGroups,
-      document,
-      emptyPositionOverrides,
-      selection,
-      temporaryPositions,
-      viewChanged,
-      viewOptions,
-    ],
+    () => projectView(selection, viewChanged ? emptyPositionOverrides : temporaryPositions),
+    [projectView, selection, viewChanged, emptyPositionOverrides, temporaryPositions],
   )
   const visibleProjectionIds = useMemo(
     () => new Set(projection.nodes.map((node) => node.id)),

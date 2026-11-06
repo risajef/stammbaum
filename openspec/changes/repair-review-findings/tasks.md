@@ -40,8 +40,8 @@
 
 ## 9. A2 Graph computation
 
-- [ ] 9.1 Capture duplicate-matching semantics and structural projection invariance through existing public interfaces.
-- [ ] 9.2 Separate layout from selection/position decoration and remove unbounded token backtracking; verify semantic tests and representative local performance probes, update progress and commit A2.
+- [x] 9.1 Capture duplicate-matching semantics and structural projection invariance through existing public interfaces.
+- [x] 9.2 Separate layout from selection/position decoration and remove unbounded token backtracking; verify semantic tests and representative local performance probes, update progress and commit A2.
 
 ## 10. T1 Rendering readiness
 

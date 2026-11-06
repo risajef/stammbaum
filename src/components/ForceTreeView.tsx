@@ -93,12 +93,19 @@ function ForceTreeView({
   const simulationRef = useRef<ReturnType<typeof createForceSimulation> | null>(null)
   const simulationNodesRef = useRef<Map<string, ForceSimulationNode>>(new Map())
 
+  const projectionRef = useRef(projection)
+  const overridesRef = useRef(positionOverrides)
+  useEffect(() => {
+    projectionRef.current = projection
+    overridesRef.current = positionOverrides
+  }, [projection, positionOverrides])
+
   const graphKey = useMemo(
     () => JSON.stringify({
       nodes: projection.nodes.map((node) => ({
         id: node.id,
         type: node.type,
-        label: String(node.data.label ?? ''),
+        position: node.position,
       })),
       edges: projection.edges.map((edge) => ({
         id: edge.id,
@@ -108,13 +115,9 @@ function ForceTreeView({
     }),
     [projection],
   )
-  const positionKey = useMemo(
-    () => JSON.stringify([...positionOverrides.entries()].sort(([first], [second]) =>
-      first.localeCompare(second))),
-    [positionOverrides],
-  )
-
   useEffect(() => {
+    const projection = projectionRef.current
+    const positionOverrides = overridesRef.current
     const forceNodes = projection.nodes.map((node) => ({
       id: node.id,
       position: node.position,
@@ -146,7 +149,7 @@ function ForceTreeView({
 
     const renderNodes = () => {
       setNodes(
-        projection.nodes.map((node) => {
+        projectionRef.current.nodes.map((node) => {
           const simulationNode = simulationNodes.get(node.id)
           return simulationNode
             ? { ...node, position: forceNodePosition(simulationNode) }
@@ -166,7 +169,23 @@ function ForceTreeView({
         simulationNodesRef.current = new Map()
       }
     }
-  }, [graphKey, positionKey, positionOverrides, projection])
+  }, [graphKey])
+
+  useEffect(() => {
+    const latest = new Map(projection.nodes.map((node) => [node.id, node]))
+    setNodes((current) => current.map((node) => ({
+      ...(latest.get(node.id) ?? node), position: node.position,
+    })))
+  }, [projection])
+
+  useEffect(() => {
+    for (const [nodeId, node] of simulationNodesRef.current) {
+      const position = positionOverrides.get(nodeId)
+      node.fx = position ? position.x + node.width / 2 : undefined
+      node.fy = position ? position.y + node.height / 2 : undefined
+    }
+    simulationRef.current?.simulation.alpha(0.2).restart()
+  }, [graphKey, positionOverrides])
 
   const syncSimulationNode = useCallback((node: ForceGraphNode) => {
     const simulationNode = simulationNodesRef.current.get(node.id)

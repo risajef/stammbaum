@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  createFamilyTreeProjector,
   findCollapsibleChildGroup,
   findCommonChildren,
   getPersonGenerations,
@@ -1497,4 +1498,17 @@ it('keeps imported person IDs distinct from allocated child-group IDs', () => {
   expect(projection.nodes.find((node) => node.type === 'child-group')).toMatchObject({ selected: true, position: { x: 500, y: 600 } })
   expect(projection.nodes.find((node) => node.id === 'children-group:marriage')?.type).toBe('person')
   expect(projection.edges.find((edge) => edge.id === 'w-a')?.target).toBe(group.id)
+})
+
+
+it('reuses structural layout while changing selection and transient positions', () => {
+  const project = createFamilyTreeProjector(documentFixture)
+  const initial = project()
+  const positions = initial.nodes.map(({ id, position }) => ({ id, position: { ...position } }))
+  const moved = project({ type: 'person', id: 'woman-1' }, new Map([['woman-1', { x: 1, y: 2 }]]))
+  expect(moved.nodes.find(({ id }) => id === 'woman-1')).toMatchObject({ selected: true, position: { x: 1, y: 2 } })
+  const selected = project({ type: 'relationship', id: 'marriage-1' })
+  expect(selected.nodes.map(({ id, position }) => ({ id, position }))).toEqual(positions)
+  expect(initial.nodes.every((node) => !node.selected)).toBe(true)
+  expect(selected.edges.find(({ id }) => id === 'marriage-1')?.selected).toBe(true)
 })

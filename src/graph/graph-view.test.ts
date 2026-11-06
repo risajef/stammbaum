@@ -623,3 +623,15 @@ describe('family tree view projection', () => {
     expect(visible.relationships.map(({ id }) => id)).toEqual(['mother-anchor'])
   })
 })
+
+it('rejects a long repeated-token mismatch without enumerating permutations', () => {
+  const document: FamilyTreeDocument = {
+    schemaVersion: 1,
+    persons: [
+      { ...person('a', '1900'), firstName: `${'Anna '.repeat(40)}Berta` },
+      { ...person('b', '1900'), firstName: 'Anna '.repeat(41) },
+    ],
+    relationships: [],
+  }
+  expect(findDuplicatePersonPairs(document, new Map())).toEqual([])
+})

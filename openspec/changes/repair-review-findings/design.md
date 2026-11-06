@@ -29,3 +29,5 @@ See proposal.md for motivation and scope. The subrepo has immutable domain opera
 ## Migration Plan
 
 Apply independent commits in finding order with regression-first verification. No deployment is part of this request. Each commit can be reverted independently, subject to normal dependencies on earlier shared validation infrastructure.
+
+Performance implementation: pure layout was extracted under existing regression coverage; the public one-shot projection remains stateless. React memoizes a prepared projector per document/filter/group revision. Repeated-name nontermination was demonstrated with an eight-second external cutoff before replacing backtracking. Force simulation updates presentation and manual pins separately from structural initialization.

@@ -10,6 +10,7 @@ export interface DuplicateNameVariantConfig {
 export interface DuplicateNameMatcher {
   firstNamesMatch: (first: string, second: string) => boolean
   lastNamesMatch: (first: string, second: string) => boolean
+  lastNameKey?: (name: string) => string
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -86,23 +87,18 @@ const equivalentName = (
 
 const firstNameTokens = (value: string) => normalizeName(value).split(/\s+/).filter(Boolean)
 
-const matchingTokens = (
-  shorter: readonly string[],
-  longer: readonly string[],
-  variants: ReadonlyMap<string, ReadonlySet<string>>,
-  tokenIndex = 0,
-  used = new Set<number>(),
-): boolean => {
-  if (tokenIndex === shorter.length) return true
+const canonicalNames = (variants: ReadonlyMap<string, ReadonlySet<string>>) =>
+  new Map([...variants].map(([name, equivalents]) => [name, [...equivalents].sort()[0]]))
 
-  for (let index = 0; index < longer.length; index += 1) {
-    if (used.has(index) || !equivalentName(shorter[tokenIndex], longer[index], variants)) continue
-    used.add(index)
-    if (matchingTokens(shorter, longer, variants, tokenIndex + 1, used)) return true
-    used.delete(index)
+const containsTokens = (shorter: readonly string[], longer: readonly string[]) => {
+  const remaining = new Map<string, number>()
+  for (const token of longer) remaining.set(token, (remaining.get(token) ?? 0) + 1)
+  for (const token of shorter) {
+    const count = remaining.get(token) ?? 0
+    if (count === 0) return false
+    remaining.set(token, count - 1)
   }
-
-  return false
+  return true
 }
 
 export const createDuplicateNameMatcher = (
@@ -110,18 +106,25 @@ export const createDuplicateNameMatcher = (
 ): DuplicateNameMatcher => {
   const firstNameVariants = variantLookupFor(config.firstNameVariants)
   const lastNameVariants = variantLookupFor(config.lastNameVariants)
+  const firstCanonical = canonicalNames(firstNameVariants)
+  const lastCanonical = canonicalNames(lastNameVariants)
+  const canonicalToken = (token: string) => firstCanonical.get(token) ?? token
 
   return {
     firstNamesMatch: (first, second) => {
-      const firstTokens = firstNameTokens(first)
-      const secondTokens = firstNameTokens(second)
+      const firstTokens = firstNameTokens(first).map(canonicalToken)
+      const secondTokens = firstNameTokens(second).map(canonicalToken)
       if (firstTokens.length === 0 || secondTokens.length === 0) return false
 
       const shorter = firstTokens.length <= secondTokens.length ? firstTokens : secondTokens
       const longer = firstTokens.length <= secondTokens.length ? secondTokens : firstTokens
-      return matchingTokens(shorter, longer, firstNameVariants)
+      return containsTokens(shorter, longer)
     },
     lastNamesMatch: (first, second) => equivalentName(first, second, lastNameVariants),
+    lastNameKey: (name) => {
+      const normalized = normalizeName(name)
+      return lastCanonical.get(normalized) ?? normalized
+    },
   }
 }
 

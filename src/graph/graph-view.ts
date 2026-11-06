@@ -442,26 +442,35 @@ export const findDuplicatePersonPairs = (
   )
   const personIndexes = new Map(document.persons.map((person, index) => [person.id, index]))
   const pairs: DuplicatePersonPair[] = []
-  for (let firstIndex = 0; firstIndex < document.persons.length - 1; firstIndex += 1) {
-    for (let secondIndex = firstIndex + 1; secondIndex < document.persons.length; secondIndex += 1) {
-      const first = document.persons[firstIndex]
-      const second = document.persons[secondIndex]
-      if (
-        !nameMatcher.firstNamesMatch(first.firstName, second.firstName) ||
-        !nameMatcher.lastNamesMatch(first.lastName, second.lastName) ||
-        directParentChildPairs.has(unorderedPersonPairKey(first.id, second.id))
-      ) {
-        continue
+  const groups = new Map<string, Person[]>()
+  for (const person of document.persons) {
+    const key = nameMatcher.lastNameKey?.(person.lastName) ?? ''
+    const candidates = groups.get(key) ?? []
+    candidates.push(person)
+    groups.set(key, candidates)
+  }
+  for (const candidates of groups.values()) {
+    for (let firstIndex = 0; firstIndex < candidates.length - 1; firstIndex += 1) {
+      for (let secondIndex = firstIndex + 1; secondIndex < candidates.length; secondIndex += 1) {
+        const first = candidates[firstIndex]
+        const second = candidates[secondIndex]
+        if (
+          !nameMatcher.firstNamesMatch(first.firstName, second.firstName) ||
+          !nameMatcher.lastNamesMatch(first.lastName, second.lastName) ||
+          directParentChildPairs.has(unorderedPersonPairKey(first.id, second.id))
+        ) {
+          continue
+        }
+
+        const priority = duplicatePriority(first, second, generations)
+        if (priority === null) continue
+
+        pairs.push({
+          firstPersonId: first.id,
+          secondPersonId: second.id,
+          priority,
+        })
       }
-
-      const priority = duplicatePriority(first, second, generations)
-      if (priority === null) continue
-
-      pairs.push({
-        firstPersonId: first.id,
-        secondPersonId: second.id,
-        priority,
-      })
     }
   }
 
