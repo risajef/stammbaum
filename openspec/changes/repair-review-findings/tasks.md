@@ -5,8 +5,8 @@
 
 ## 2. F2 Revision-aware file operations
 
-- [ ] 2.1 Observe rendered-UI regressions for edits during delayed save/open and obsolete completions after New/Open.
-- [ ] 2.2 Guard operation identity/revision and replacement consent, run focused UI and full unit tests, update progress and commit F2.
+- [x] 2.1 Observe rendered-UI regressions for edits during delayed save/open and obsolete completions after New/Open.
+- [x] 2.2 Guard operation identity/revision and replacement consent, run focused UI and full unit tests, update progress and commit F2.
 
 ## 3. F3 Atomic valid person edits
 

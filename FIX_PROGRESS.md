@@ -7,7 +7,7 @@ Each fix receives a separate commit with its regression evidence and progress up
 | Finding | Status | Evidence |
 | --- | --- | --- |
 | F1 Relationship evidence lost on merge | Done | Red: compatible evidence and conflicting source/status regressions failed. Green: all 195 unit tests pass; compatible dates/comments/sources preserved, conflicts rejected in both relationship orders. |
-| F2 Asynchronous file revision races | Pending | |
+| F2 Asynchronous file revision races | Done | Delayed-save regression red then green; newer edits remain dirty; stale New/Open completions ignored; late-open discard consent covered. All 199 unit tests pass. |
 | F3 Successful edits produce unsaveable documents | Pending | |
 | F4 Duplicate marriages accepted on import | Pending | |
 | F5 Invalid ancestry/inference and inconsistent parent limits | Pending | |

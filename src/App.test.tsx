@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -1330,4 +1330,70 @@ relationships:
     expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible()
     expect(screen.queryByText('Ungespeichert')).not.toBeInTheDocument()
   })
+})
+
+
+const addTestPerson = (firstName: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Person anlegen' }))
+  fireEvent.change(screen.getByLabelText('Vorname'), { target: { value: firstName } })
+  fireEvent.change(screen.getByLabelText('Nachname'), { target: { value: 'Revision' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Person speichern' }))
+}
+
+it('keeps edits made during a delayed save dirty', async () => {
+  let finish!: () => void
+  const close = new Promise<void>((resolve) => { finish = resolve })
+  const write = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('showSaveFilePicker', vi.fn().mockResolvedValue({ createWritable: async () => ({ write, close: () => close }) }))
+  render(<App />)
+  addTestPerson('First')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  addTestPerson('Second')
+  await act(async () => finish())
+  expect(screen.getByText('Ungespeichert')).toBeVisible()
+  expect(write.mock.calls[0]?.[0]).toContain('First')
+  expect(write.mock.calls[0]?.[0]).not.toContain('Second')
+})
+
+it('ignores a save completion after creating a new document', async () => {
+  let finish!: () => void
+  const closed = new Promise<void>((resolve) => { finish = resolve })
+  const write = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('showSaveFilePicker', vi.fn().mockResolvedValue({ createWritable: async () => ({ write, close: () => closed }) }))
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  render(<App />)
+  addTestPerson('Old')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+  await act(async () => finish())
+  expect(screen.getByText('Nicht gespeichert')).toBeVisible()
+  expect(screen.getByText('Leer')).toBeVisible()
+})
+
+it('asks again before replacing edits made during a delayed open', async () => {
+  let finish!: (file: File) => void
+  const file = new Promise<File>((resolve) => { finish = resolve })
+  vi.stubGlobal('showOpenFilePicker', vi.fn().mockResolvedValue([{ getFile: () => file }]))
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+  addTestPerson('Keep')
+  await act(async () => finish(new File([duplicatePairsYaml], 'old.yaml')))
+  expect(confirm).toHaveBeenCalledWith('Zwischenzeitlich geänderte Daten verwerfen?')
+  expect(screen.getByText('1 Person')).toBeVisible()
+  expect(screen.getByText('Ungespeichert')).toBeVisible()
+})
+
+it('ignores a delayed open after creating a new document', async () => {
+  let finish!: (file: File) => void
+  const file = new Promise<File>((resolve) => { finish = resolve })
+  vi.stubGlobal('showOpenFilePicker', vi.fn().mockResolvedValue([{ getFile: () => file }]))
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+  await act(async () => finish(new File([duplicatePairsYaml], 'old.yaml')))
+  expect(screen.getByText('Leer')).toBeVisible()
+  expect(screen.getByText('Nicht gespeichert')).toBeVisible()
 })

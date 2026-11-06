@@ -172,7 +172,16 @@ function FocusPersonOnRequest({ personId, request }: FocusPersonOnRequestProps) 
 }
 
 function App() {
-  const [document, setDocument] = useState<FamilyTreeDocument>(createEmptyDocument)
+  const [document, updateDocument] = useState<FamilyTreeDocument>(createEmptyDocument)
+  const revision = useRef(0)
+  const documentIdentity = useRef(0)
+  const openRequest = useRef(0)
+  const writeInProgress = useRef(false)
+  const [isWriting, setIsWriting] = useState(false)
+  const setDocument = useCallback((next: FamilyTreeDocument) => {
+    revision.current += 1
+    updateDocument(next)
+  }, [])
   const [selection, setSelection] = useState<GraphSelection>(undefined)
   const [activeChildGroups, setActiveChildGroups] = useState<ChildGroup[]>([])
   const [mergeSourceId, setMergeSourceId] = useState<string | null>(null)
@@ -828,6 +837,7 @@ function App() {
       return
     }
 
+    documentIdentity.current += 1
     setDocument(createEmptyDocument())
     setUnfilteredPersonIds(new Set())
     setActiveChildGroups([])
@@ -846,14 +856,21 @@ function App() {
       return
     }
 
+    const identity = documentIdentity.current
+    const startRevision = revision.current
+    const request = ++openRequest.current
+    const isCurrent = () => identity === documentIdentity.current && request === openRequest.current
     try {
       const openedFile = await filePort.open()
+      if (!isCurrent()) return
       const result = parseFamilyTreeYaml(openedFile.contents)
       if (!result.ok) {
         setWorkflowError(`Die Datei konnte nicht geladen werden: ${result.error.message}`)
         return
       }
 
+      if (revision.current !== startRevision && !window.confirm('Zwischenzeitlich geänderte Daten verwerfen?')) return
+      documentIdentity.current += 1
       setDocument(synchronizeInferredRelationships(result.value))
       setUnfilteredPersonIds(new Set())
       setActiveChildGroups([])
@@ -867,6 +884,7 @@ function App() {
       setSaveState(`Geöffnet: ${openedFile.name}`)
       setWorkflowError(null)
     } catch (error: unknown) {
+      if (!isCurrent()) return
       setWorkflowError(
         error instanceof Error
           ? `Die Datei konnte nicht geladen werden: ${error.message}`
@@ -938,26 +956,40 @@ function App() {
   }
 
   const handleSaveFile = async () => {
+    if (writeInProgress.current) return
+    writeInProgress.current = true
+    setIsWriting(true)
+    const identity = documentIdentity.current
+    const savedRevision = revision.current
     try {
       const outputFileName = fileName.endsWith('.yaml') || fileName.endsWith('.yml')
         ? fileName
         : `${fileName}.yaml`
       await filePort.save(serializeFamilyTreeYaml(document), outputFileName)
+      if (identity !== documentIdentity.current || savedRevision !== revision.current) return
       setUnfilteredPersonIds(new Set())
       setFileName(outputFileName)
       setIsDirty(false)
       setSaveState(`Gespeichert: ${outputFileName}`)
       setWorkflowError(null)
     } catch (error: unknown) {
+      if (identity !== documentIdentity.current) return
       setWorkflowError(
         error instanceof Error
           ? `Die Datei konnte nicht gespeichert werden: ${error.message}`
           : 'Die Datei konnte nicht gespeichert werden.',
       )
+    } finally {
+      writeInProgress.current = false
+      setIsWriting(false)
     }
   }
 
   const handleExportFile = async () => {
+    if (writeInProgress.current) return
+    writeInProgress.current = true
+    setIsWriting(true)
+    const identity = documentIdentity.current
     try {
       const filterAnchor = appliedBloodlineFilter
         ? document.persons.find((person) => person.id === appliedBloodlineFilter.anchorPersonId)
@@ -972,13 +1004,17 @@ function App() {
         serializeFamilyTreeYaml(createFilteredExportDocument(visibleDocument)),
         outputFileName,
       )
-      setWorkflowError(null)
+      if (identity === documentIdentity.current) setWorkflowError(null)
     } catch (error: unknown) {
+      if (identity !== documentIdentity.current) return
       setWorkflowError(
         error instanceof Error
           ? `Der Export konnte nicht gespeichert werden: ${error.message}`
           : 'Der Export konnte nicht gespeichert werden.',
       )
+    } finally {
+      writeInProgress.current = false
+      setIsWriting(false)
     }
   }
 
@@ -1009,11 +1045,12 @@ function App() {
           <button
             className="toolbar-button toolbar-button--accent"
             type="button"
+            disabled={isWriting}
             onClick={handleSaveFile}
           >
             Speichern
           </button>
-          <button className="toolbar-button" type="button" onClick={handleExportFile}>
+          <button className="toolbar-button" type="button" disabled={isWriting} onClick={handleExportFile}>
             Exportieren
           </button>
           <span className={`save-state${isDirty ? ' save-state--dirty' : ''}`}>{saveState}</span>
