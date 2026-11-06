@@ -1,4 +1,4 @@
-import type { DomainError, FamilyTreeDocument, Relationship } from './types'
+import type { DomainError, FamilyTreeDocument } from './types'
 import { comparePartialDates, isValidPartialDate } from './life-date'
 import { getRelationshipOrigin } from './relationship-origin'
 
@@ -16,24 +16,6 @@ const isValidSourceUrl = (sourceUrl: string) => {
     return false
   }
 }
-
-const hasRelationshipPair = (
-  relationships: Relationship[],
-  relationship: Relationship,
-  reverse: boolean,
-) =>
-  relationships.some((candidate) => {
-    if (candidate.type !== relationship.type) return false
-    if (candidate.id === relationship.id) return false
-
-    if (reverse) {
-      return (
-        candidate.fromId === relationship.toId && candidate.toId === relationship.fromId
-      )
-    }
-
-    return candidate.fromId === relationship.fromId && candidate.toId === relationship.toId
-  })
 
 export const validateFamilyTreeDocument = (
   document: FamilyTreeDocument,
@@ -83,6 +65,8 @@ export const validateFamilyTreeDocument = (
   }
 
   const relationshipIds = new Set<string>()
+  const marriagePairs = new Set<string>()
+  const parentChildPairs = new Set<string>()
   for (const relationship of document.relationships) {
     if (relationshipIds.has(relationship.id)) {
       return error(
@@ -219,19 +203,23 @@ export const validateFamilyTreeDocument = (
         )
       }
 
-      if (hasRelationshipPair(document.relationships, relationship, true)) {
+      const key = JSON.stringify([relationship.fromId, relationship.toId].sort())
+      if (marriagePairs.has(key)) {
         return error('duplicate-relationship', 'Eine Ehe kommt mehrfach vor.', relationship.id)
       }
+      marriagePairs.add(key)
     }
 
     if (relationship.type === 'parent-child') {
-      if (hasRelationshipPair(document.relationships, relationship, false)) {
+      const key = JSON.stringify([relationship.fromId, relationship.toId])
+      if (parentChildPairs.has(key)) {
         return error(
           'duplicate-relationship',
           'Eine Eltern-Kind-Beziehung kommt mehrfach vor.',
           relationship.id,
         )
       }
+      parentChildPairs.add(key)
     }
   }
 

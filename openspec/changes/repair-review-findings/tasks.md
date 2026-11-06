@@ -15,8 +15,8 @@
 
 ## 4. F4 Duplicate marriages
 
-- [ ] 4.1 Observe a failing YAML import regression for same-direction duplicate marriages.
-- [ ] 4.2 Validate normalized pair uniqueness, run YAML and relationship tests, update progress and commit F4.
+- [x] 4.1 Observe a failing YAML import regression for same-direction duplicate marriages.
+- [x] 4.2 Validate normalized pair uniqueness, run YAML and relationship tests, update progress and commit F4.
 
 ## 5. F5 Ancestry and inference
 

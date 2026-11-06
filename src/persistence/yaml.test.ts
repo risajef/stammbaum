@@ -365,3 +365,12 @@ relationships:
     expect(acceptedYaml).toContain('comment: Manuelle Begründung')
   })
 })
+
+it('rejects same-direction duplicate marriages on import', () => {
+  const marriage = documentFixture.relationships[0]!
+  const result = parseFamilyTreeYaml(JSON.stringify({
+    ...documentFixture,
+    relationships: [marriage, { ...marriage, id: 'duplicate' }],
+  }))
+  expect(result).toMatchObject({ ok: false, error: { code: 'duplicate-relationship' } })
+})
