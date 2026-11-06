@@ -15,7 +15,7 @@ See proposal.md for motivation and scope. The subrepo has immutable domain opera
 - Use a small application command boundary for candidate synchronization and whole-document validation. Preserve field-specific errors in domain operations; do not introduce a general command bus or state library.
 - Use keyed relationship/person indexes for invariants. Reject directed parent cycles and apply the confirmed parent policy after inference. Shared ancestry remains valid.
 - Accept finite fractional legacy positions consistently, because the domain already permits them and display positions remain transient. Share calendar parsing with Node scripts using the existing TypeScript toolchain/runtime rather than duplicating date rules.
-- Namespace all displayed person and group identities at the graph adapter boundary. Keep domain identity in node data and explicitly decode interaction IDs.
+- Allocate virtual group identities against all imported person IDs and other marriage base IDs, with deterministic suffixes. Keep existing person IDs and interaction mappings unchanged. This is smaller than renaming every person node while still guaranteeing distinct visible identities; projection canonicalizes supplied active-group IDs.
 - Separate structural projection/layout from selection and position decoration. Replace token backtracking with bounded matching and group duplicate candidates before comparisons where compatible with current name semantics.
 - Keep each finding in a separate commit with its own progress update. Fold reusable infrastructure into the first fix that requires it, and keep subsequent refactoring separately reviewable.
 

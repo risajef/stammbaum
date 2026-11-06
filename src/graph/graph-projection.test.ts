@@ -1481,3 +1481,20 @@ describe('family tree graph projection', () => {
     })
   })
 })
+
+it('keeps imported person IDs distinct from allocated child-group IDs', () => {
+  const document: FamilyTreeDocument = {
+    schemaVersion: 1,
+    persons: ['w', 'm', 'a', 'b', 'children-group:marriage', 'children-group:marriage:2'].map((id) => layoutPerson(id, null)),
+    relationships: [
+      { id: 'marriage', type: 'marriage', fromId: 'w', toId: 'm', status: 'explicit', sourceUrl: null },
+      ...['a', 'b'].flatMap((id) => [parentChild(`w-${id}`, 'w', id), parentChild(`m-${id}`, 'm', id)]),
+    ],
+  }
+  const group = findCollapsibleChildGroup(document, 'marriage')!
+  const projection = projectFamilyTree(document, { type: 'child-group', id: group.id }, new Map([[group.id, { x: 500, y: 600 }]]), {}, [group])
+  expect(new Set(projection.nodes.map((node) => node.id)).size).toBe(projection.nodes.length)
+  expect(projection.nodes.find((node) => node.type === 'child-group')).toMatchObject({ selected: true, position: { x: 500, y: 600 } })
+  expect(projection.nodes.find((node) => node.id === 'children-group:marriage')?.type).toBe('person')
+  expect(projection.edges.find((edge) => edge.id === 'w-a')?.target).toBe(group.id)
+})

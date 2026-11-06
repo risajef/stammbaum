@@ -57,7 +57,20 @@ export interface ChildGroup {
   childIds: string[]
 }
 
-const childGroupId = (marriageId: string) => `children-group:${marriageId}`
+const childGroupId = (document: FamilyTreeDocument, marriageId: string) => {
+  const occupied = new Set(document.persons.map((person) => person.id))
+  // Reserve every base ID so suffix allocation cannot take another marriage's ID.
+  for (const relationship of document.relationships) {
+    if (relationship.type === 'marriage' && relationship.id !== marriageId) {
+      occupied.add(`children-group:${relationship.id}`)
+    }
+  }
+  const base = `children-group:${marriageId}`
+  let id = base
+  let suffix = 2
+  while (occupied.has(id)) id = `${base}:${suffix++}`
+  return id
+}
 
 const selectedEdgeColor = '#a84d39'
 
@@ -112,7 +125,7 @@ export const findCollapsibleChildGroup = (
   )
   if (overlapsAnotherGroup) return null
 
-  return { id: childGroupId(marriageId), marriageId, childIds }
+  return { id: childGroupId(document, marriageId), marriageId, childIds }
 }
 
 const sameIds = (first: readonly string[], second: readonly string[]) =>
@@ -137,7 +150,7 @@ const renderableChildGroups = (
 
     const candidate = findCollapsibleChildGroup(document, group.marriageId, renderedGroups)
     if (!candidate || !sameIds(candidate.childIds, group.childIds)) continue
-    renderedGroups.push({ ...group, childIds: [...group.childIds] })
+    renderedGroups.push({ ...group, id: candidate.id, childIds: [...group.childIds] })
   }
 
   return renderedGroups

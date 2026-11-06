@@ -30,8 +30,8 @@
 
 ## 7. F7 Graph identity
 
-- [ ] 7.1 Observe a projection regression demonstrating person/group ID collision.
-- [ ] 7.2 Separate graph identities and adapt interaction mappings, run projection/UI/browser tests, update progress and commit F7.
+- [x] 7.1 Observe a projection regression demonstrating person/group ID collision.
+- [x] 7.2 Separate graph identities and adapt interaction mappings, run projection/UI/browser tests, update progress and commit F7.
 
 ## 8. A1 Application boundary
 

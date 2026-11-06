@@ -12,7 +12,7 @@ Each fix receives a separate commit with its regression evidence and progress up
 | F4 Duplicate marriages accepted on import | Done | Same-direction YAML duplicate regression red then green; unordered marriage/directed parent pairs indexed without repeated scans. All 25 YAML/relationship tests pass. |
 | F5 Invalid ancestry/inference and inconsistent parent limits | Done | Cycle/self-parent/third-parent regressions red then green. Imports and commands enforce directed DAG and two-parent invariants; inference skips unsafe suggestions. The old three-parent UI fixture now correctly tests import rejection. All 207 unit tests pass. |
 | F6 Domain/YAML/script validation disagreement | Done | Fractional-position and impossible-calendar regressions red then green; YAML accepts finite fractions; statistics uses the editor date parser. YAML suite, both script files and production build pass. Scripts require Node 22.18+ for native TypeScript stripping. |
-| F7 Synthetic graph ID collisions | Pending | |
+| F7 Synthetic graph ID collisions | Done | Collision regression red then green; deterministic group IDs avoid imported IDs and other marriage bases; projection canonicalizes supplied groups. All projection/connection tests and 32 browser tests pass. Full suite exposed another pre-existing canvas-readiness race (T1). |
 | A1 Application command and state boundaries | Pending | |
 | A2 Structural layout and duplicate matching cost | Pending | |
 | T1 Intermittent canvas readiness test | Pending | |
