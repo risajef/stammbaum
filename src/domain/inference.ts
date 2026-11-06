@@ -1,3 +1,4 @@
+import { validateAncestry } from './document-validation'
 import type { FamilyTreeDocument, Person, Relationship } from './types'
 import { comparePartialDates } from './life-date'
 
@@ -117,7 +118,7 @@ export const synchronizeInferredRelationships = (
 
     for (const spouseId of spouseIds) {
       const pairKey = relationshipKey(spouseId, sourceRelationship.toId)
-      if (existingPairs.has(pairKey)) {
+      if (spouseId === sourceRelationship.toId || existingPairs.has(pairKey)) {
         continue
       }
 
@@ -138,6 +139,8 @@ export const synchronizeInferredRelationships = (
         },
         origin: 'automatic-inference',
       }
+      const candidate = { ...document, relationships: [...manualRelationships, ...inferredRelationships, relationship] }
+      if (validateAncestry(candidate)) continue
       inferredRelationships.push(relationship)
       existingPairs.add(pairKey)
       usedIds.add(relationship.id)

@@ -1,3 +1,4 @@
+import { validateFamilyTreeDocument } from './document-validation'
 import {
   comparePartialDates,
   isValidPartialDate,
@@ -262,13 +263,9 @@ export const createMarriage = (
     inferredFrom: null,
   }
 
-  return {
-    ok: true,
-    value: {
-      ...document,
-      relationships: [...document.relationships, relationship],
-    },
-  }
+  const candidate = { ...document, relationships: [...document.relationships, relationship] }
+  const validationError = validateFamilyTreeDocument(candidate)
+  return validationError ? { ok: false, error: validationError } : { ok: true, value: candidate }
 }
 
 export const getImplicitMarriageEndDate = (
@@ -342,13 +339,9 @@ export const createParentChild = (
     inferredFrom: null,
   }
 
-  return {
-    ok: true,
-    value: {
-      ...document,
-      relationships: [...document.relationships, relationship],
-    },
-  }
+  const candidate = { ...document, relationships: [...document.relationships, relationship] }
+  const validationError = validateFamilyTreeDocument(candidate)
+  return validationError ? { ok: false, error: validationError } : { ok: true, value: candidate }
 }
 
 export const removeRelationship = (

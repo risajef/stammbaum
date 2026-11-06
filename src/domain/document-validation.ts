@@ -24,6 +24,9 @@ export const validateFamilyTreeDocument = (
     return error('unsupported-schema-version', 'Die YAML-Schema-Version wird nicht unterstützt.')
   }
 
+  const personsById = new Map(document.persons.map((person) => [person.id, person]))
+  const relationshipsById = new Map(document.relationships.map((relationship) => [relationship.id, relationship]))
+  const marriages = new Set(document.relationships.filter((r) => r.type === 'marriage').map((r) => JSON.stringify([r.fromId, r.toId].sort())))
   const personIds = new Set<string>()
   for (const person of document.persons) {
     if (personIds.has(person.id)) {
@@ -116,7 +119,7 @@ export const validateFamilyTreeDocument = (
 
       if (relationship.startDate !== null && relationship.startDate !== undefined) {
         for (const personId of [relationship.fromId, relationship.toId]) {
-          const deathDate = document.persons.find((person) => person.id === personId)?.deathYear
+          const deathDate = personsById.get(personId)?.deathYear
           if (
             deathDate !== null &&
             deathDate !== undefined &&
@@ -149,9 +152,7 @@ export const validateFamilyTreeDocument = (
         )
       }
 
-      const sourceRelationship = document.relationships.find(
-        (candidate) => candidate.id === relationship.inferredFrom?.sourceRelationshipId,
-      )
+      const sourceRelationship = relationshipsById.get(relationship.inferredFrom.sourceRelationshipId)
       if (
         relationship.inferredFrom.rule !== 'spouse-parent' ||
         !sourceRelationship ||
@@ -167,14 +168,7 @@ export const validateFamilyTreeDocument = (
         )
       }
 
-      const hasSourceMarriage = document.relationships.some(
-        (candidate) =>
-          candidate.type === 'marriage' &&
-          ((candidate.fromId === sourceRelationship.fromId &&
-            candidate.toId === relationship.fromId) ||
-            (candidate.fromId === relationship.fromId &&
-              candidate.toId === sourceRelationship.fromId)),
-      )
+      const hasSourceMarriage = marriages.has(JSON.stringify([sourceRelationship.fromId, relationship.fromId].sort()))
       if (!hasSourceMarriage) {
         return error(
           'invalid-inference',
@@ -193,8 +187,8 @@ export const validateFamilyTreeDocument = (
     }
 
     if (relationship.type === 'marriage') {
-      const woman = document.persons.find((person) => person.id === relationship.fromId)
-      const man = document.persons.find((person) => person.id === relationship.toId)
+      const woman = personsById.get(relationship.fromId)
+      const man = personsById.get(relationship.toId)
       if (woman?.gender !== 'woman' || man?.gender !== 'man') {
         return error(
           'invalid-marriage-role',
@@ -223,5 +217,33 @@ export const validateFamilyTreeDocument = (
     }
   }
 
-  return null
+  return validateAncestry(document)
+}
+
+
+export const validateAncestry = (document: FamilyTreeDocument): DomainError | null => {
+  const children = new Map(document.persons.map(({ id }) => [id, new Set<string>()]))
+  const indegree = new Map(document.persons.map(({ id }) => [id, 0]))
+  for (const relationship of document.relationships) {
+    if (relationship.type !== 'parent-child') continue
+    const targets = children.get(relationship.fromId)
+    if (!targets || !indegree.has(relationship.toId) || targets.has(relationship.toId)) continue
+    targets.add(relationship.toId)
+    const parentCount = (indegree.get(relationship.toId) ?? 0) + 1
+    if (parentCount > 2) return error('too-many-parents', 'Ein Kind darf nicht mehr als zwei Eltern haben.', relationship.toId)
+    indegree.set(relationship.toId, parentCount)
+  }
+  const pending = [...indegree].filter(([, count]) => count === 0).map(([id]) => id)
+  let visited = 0
+  for (let index = 0; index < pending.length; index += 1) {
+    visited += 1
+    for (const child of children.get(pending[index]) ?? []) {
+      const remaining = (indegree.get(child) ?? 0) - 1
+      indegree.set(child, remaining)
+      if (remaining === 0) pending.push(child)
+    }
+  }
+  return visited === document.persons.length ? null : error(
+    'ancestry-cycle', 'Die Eltern-Kind-Beziehungen dürfen keinen Abstammungszyklus bilden.',
+  )
 }

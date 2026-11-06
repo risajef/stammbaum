@@ -976,7 +976,7 @@ relationships:
     expect(screen.getByText('Ungespeichert')).toBeVisible()
   })
 
-  it('keeps the loaded tree unchanged when a merge would create too many parents', async () => {
+  it('rejects a loaded tree that already has more than two parents', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const treeYaml = `schemaVersion: 1
 persons:
@@ -1040,19 +1040,9 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: parents.yaml')).toBeVisible())
-
-    const personNodes = [...document.querySelectorAll('.person-node')]
-    const annaNodes = personNodes.filter((node) =>
-      node.querySelector('.person-node-name')?.textContent?.replace(/\s+/g, ' ').trim() === 'Anna Weber')
-    expect(annaNodes).toHaveLength(2)
-    fireEvent.click(annaNodes[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('button', { name: 'Mit anderer Person fusionieren' }))
-    fireEvent.click(annaNodes[1] as HTMLElement)
-
-    expect(confirm).toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent('mehr als zwei Eltern')
-    expect(screen.getByText('5 Personen')).toBeVisible()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('mehr als zwei Eltern'))
+    expect(screen.getByText('Leer')).toBeVisible()
+    expect(confirm).not.toHaveBeenCalled()
   })
 
   it('raises and highlights a selected relationship edge', async () => {

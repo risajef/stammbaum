@@ -239,3 +239,17 @@ describe('inferred family relationships', () => {
     })
   })
 })
+it('does not infer a person as their own parent', () => {
+  const document = documentWithSingleSpouseParent()
+  document.relationships[1] = { ...document.relationships[1]!, toId: 'spouse-b' }
+  const result = synchronizeInferredRelationships(document)
+  expect(result.relationships.some((r) => r.fromId === r.toId)).toBe(false)
+})
+
+it('omits an inferred third parent and preserves the two recorded parents', () => {
+  const document = documentWithSingleSpouseParent()
+  document.persons.push({ ...document.persons[0]!, id: 'other' })
+  document.relationships.push({ ...document.relationships[1]!, id: 'other-parent', fromId: 'other' })
+  const result = synchronizeInferredRelationships(document)
+  expect(result.relationships.filter((r) => r.type === 'parent-child').map((r) => r.fromId)).toEqual(['parent-a', 'other'])
+})

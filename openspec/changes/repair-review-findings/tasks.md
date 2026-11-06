@@ -20,8 +20,8 @@
 
 ## 5. F5 Ancestry and inference
 
-- [ ] 5.1 Observe failing public-command/import/inference regressions for cycles, self-inference and the confirmed parent limit policy.
-- [ ] 5.2 Apply the same graph invariants before committing results, verify inference/domain/YAML and full unit suites, update progress and commit F5.
+- [x] 5.1 Observe failing public-command/import/inference regressions for cycles, self-inference and the confirmed parent limit policy.
+- [x] 5.2 Apply the same graph invariants before committing results, verify inference/domain/YAML and full unit suites, update progress and commit F5.
 
 ## 6. F6 Consistent value validation
 

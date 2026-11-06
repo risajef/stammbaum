@@ -334,3 +334,16 @@ describe('relationship domain operations', () => {
     }
   })
 })
+
+it('rejects directed ancestry cycles through the public relationship command', () => {
+  const document = documentWithPeople()
+  document.relationships = [{ id: 'r', type: 'parent-child', fromId: 'woman-1', toId: 'child-1', status: 'explicit', sourceUrl: null }]
+  expect(createParentChild(document, 'child-1', 'woman-1')).toMatchObject({ ok: false, error: { code: 'ancestry-cycle' } })
+  expect(document.relationships).toHaveLength(1)
+})
+
+it('rejects a third parent consistently for edits and YAML imports', () => {
+  const document = documentWithPeople()
+  document.relationships = ['woman-1', 'man-1'].map((fromId) => ({ id: fromId, type: 'parent-child', fromId, toId: 'child-1', status: 'explicit', sourceUrl: null }))
+  expect(createParentChild(document, 'man-2', 'child-1')).toMatchObject({ ok: false, error: { code: 'too-many-parents' } })
+})

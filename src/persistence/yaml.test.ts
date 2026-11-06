@@ -374,3 +374,16 @@ it('rejects same-direction duplicate marriages on import', () => {
   }))
   expect(result).toMatchObject({ ok: false, error: { code: 'duplicate-relationship' } })
 })
+
+
+it.each(['cycle', 'third-parent'])('rejects invalid ancestry on import: %s', (kind) => {
+  const document = structuredClone(documentFixture)
+  document.relationships = []
+  const parent = (id: string, fromId: string, toId: string) => ({ id, type: 'parent-child' as const, fromId, toId, status: 'explicit' as const, sourceUrl: null })
+  if (kind === 'cycle') document.relationships = [parent('a', 'man-1', 'child-1'), parent('b', 'child-1', 'man-1')]
+  else {
+    document.persons.push({ ...document.persons[0]!, id: 'third' })
+    document.relationships = ['woman-1', 'man-1', 'third'].map((id) => parent(id, id, 'child-1'))
+  }
+  expect(parseFamilyTreeYaml(JSON.stringify(document))).toMatchObject({ ok: false, error: { code: kind === 'cycle' ? 'ancestry-cycle' : 'too-many-parents' } })
+})

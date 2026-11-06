@@ -2,7 +2,7 @@
 
 ### Requirement: Ableitungen erhalten gueltige Abstammung
 
-Das System MUST gerichtete Abstammungszyklen und Selbst-Elternschaften ablehnen. Gemeinsame Vorfahren und Ehen zwischen Verwandten MUESSEN moeglich bleiben. Die bestaetigte Elternanzahlregel MUST bei Import und Aenderungen einschliesslich automatischer Ableitungen konsistent gelten. Eine ungueltige Ableitung DARF kein ungueltiges Dokument erzeugen.
+Das System MUST gerichtete Abstammungszyklen und Selbst-Elternschaften ablehnen. Gemeinsame Vorfahren und Ehen zwischen Verwandten MUESSEN moeglich bleiben. Hoechstens zwei unterschiedliche Eltern pro Kind MUST bei Import und Aenderungen einschliesslich automatischer Ableitungen konsistent gelten. Unsichere automatische Vorschlaege, die diese Grenze oder die Zyklenfreiheit verletzen, MUESSEN ausgelassen werden. Eine ungueltige Ableitung DARF kein ungueltiges Dokument erzeugen.
 
 #### Scenario: Gegenlaeufige Elternschaft
 - **GIVEN** A ist Vorfahr von B

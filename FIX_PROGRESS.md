@@ -10,7 +10,7 @@ Each fix receives a separate commit with its regression evidence and progress up
 | F2 Asynchronous file revision races | Done | Delayed-save regression red then green; newer edits remain dirty; stale New/Open completions ignored; late-open discard consent covered. All 199 unit tests pass. |
 | F3 Successful edits produce unsaveable documents | Done | Marriage/death edit regression red then green; synchronized candidates validated before acceptance with deathYear field error. All 200 unit tests pass. |
 | F4 Duplicate marriages accepted on import | Done | Same-direction YAML duplicate regression red then green; unordered marriage/directed parent pairs indexed without repeated scans. All 25 YAML/relationship tests pass. |
-| F5 Invalid ancestry/inference and inconsistent parent limits | Pending | |
+| F5 Invalid ancestry/inference and inconsistent parent limits | Done | Cycle/self-parent/third-parent regressions red then green. Imports and commands enforce directed DAG and two-parent invariants; inference skips unsafe suggestions. The old three-parent UI fixture now correctly tests import rejection. All 207 unit tests pass. |
 | F6 Domain/YAML/script validation disagreement | Pending | |
 | F7 Synthetic graph ID collisions | Pending | |
 | A1 Application command and state boundaries | Pending | |
