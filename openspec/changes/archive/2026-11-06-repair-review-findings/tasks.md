@@ -49,8 +49,8 @@
 
 ## 11. T2 Verification and delivery
 
-- [ ] 11.1 Add combined verification/script commands, CI, production-subpath smoke coverage and test documentation; ignore disposable tracked outputs; verify commands and production browser check, update progress and commit T2.
-- [ ] 11.2 Validate OpenSpec, finish task/progress records, verify commit separation and clean subrepo; confirm no parent website or pointer commit.
+- [x] 11.1 Add combined verification/script commands, CI, production-subpath smoke coverage and test documentation; ignore disposable tracked outputs; verify commands and production browser check, update progress and commit T2.
+- [x] 11.2 Validate OpenSpec, finish task/progress records, verify commit separation and clean subrepo; confirm no parent website or pointer commit.
 
 ## 12. Final command-boundary audit
 

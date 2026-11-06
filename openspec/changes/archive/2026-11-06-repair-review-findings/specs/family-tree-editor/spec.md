@@ -63,7 +63,7 @@ Das System MUST beim Speichern genau die erfasste Dokumentrevision schreiben. Ei
 
 ### Requirement: Erfolgreiche Aenderungen bleiben speicherbar
 
-Das System MUST vollstaendige Aenderungskandidaten einschliesslich abgeleiteter Beziehungen vor der Uebernahme validieren. Ungueltige Aenderungen MUESSEN atomar abgelehnt werden. Dieselben Ehepaare MUESSEN auch beim Import als Duplikate abgelehnt werden. Endliche fraktionale Altpositionen MUESSEN im YAML-Roundtrip erhalten bleiben.
+Das System MUST vollstaendige Aenderungskandidaten einschliesslich abgeleiteter Beziehungen vor der Uebernahme validieren. Ungueltige Aenderungen MUESSEN atomar abgelehnt werden. Personen- und Beziehungs-IDs MUESSEN nichtleer sein. Automatische Herkunft ohne Ableitungsquelle MUSS mit einem Fehler abgelehnt werden. Dieselben Ehepaare MUESSEN auch beim Import als Duplikate abgelehnt werden. Endliche fraktionale Altpositionen MUESSEN im YAML-Roundtrip erhalten bleiben.
 
 #### Scenario: Todesdatum widerspricht bestehender Ehe
 - **GIVEN** eine Person ist seit 2000 verheiratet
@@ -77,6 +77,14 @@ Das System MUST vollstaendige Aenderungskandidaten einschliesslich abgeleiteter 
 #### Scenario: Fraktionale Altposition
 - **WHEN** ein Dokument mit einer endlichen Position 1.5 und 2.5 gespeichert und wieder geladen wird
 - **THEN** bleibt diese Position erhalten
+
+#### Scenario: Leere generierte ID
+- **WHEN** eine neue Person eine leere ID erhalten wuerde
+- **THEN** wird die Aenderung vor der Uebernahme abgelehnt
+
+#### Scenario: Automatische Herkunft ohne Quelle
+- **WHEN** eine Beziehung als automatisch markiert werden soll, aber keine Ableitungsquelle besitzt
+- **THEN** wird die Aenderung mit einem Herkunftsfehler abgelehnt und keine vorhandene Beziehung entfernt
 
 ### Requirement: Virtuelle und fachliche Knoten bleiben unterscheidbar
 

@@ -58,7 +58,6 @@ Das System MUST fuer jede Person eine deterministische Ausgangsposition aus dem 
 - **WHEN** die Arbeitsflaeche den neuen Dokumentzustand anzeigt
 - **THEN** werden Positionen und Generationen aus dem neuen Zustand neu berechnet und die Darstellung bleibt ohne gespeicherte manuelle Layoutdaten konsistent
 
-
 ### Requirement: Ehebeziehungen sind symmetrische Paare
 
 Das System MUST eine Ehe unabhaengig von der Richtung der direkten Verbindung als dasselbe Paar behandeln. Die fachliche Speicherung darf die kanonische Frau-zu-Mann-Richtung verwenden, aber A nach B und B nach A MUESSEN dieselbe Ehe identifizieren und duerfen keine zweite Ehe erzeugen. Mehrere verschiedene Ehen einer Person MUESSEN weiterhin erlaubt sein, auch wenn Todesdaten fehlen.
@@ -141,3 +140,22 @@ Das System MUST erlauben, die Arbeitsflaeche weit genug herauszuzoomen, dass auc
 - **GIVEN** mindestens eine Person ist auf der Arbeitsflaeche sichtbar
 - **WHEN** die Benutzerin die Zoom-Out-Aktion wiederholt ausfuehrt
 - **THEN** kann die Ansicht unter eine Zoomstufe von `0.3` verkleinert werden, ohne dass die Zoomsteuerung vorher bei `0.5` stoppt
+
+### Requirement: Ableitungen erhalten gueltige Abstammung
+
+Das System MUST gerichtete Abstammungszyklen und Selbst-Elternschaften ablehnen. Gemeinsame Vorfahren und Ehen zwischen Verwandten MUESSEN moeglich bleiben. Hoechstens zwei unterschiedliche Eltern pro Kind MUST bei Import und Aenderungen einschliesslich automatischer Ableitungen konsistent gelten. Unsichere automatische Vorschlaege, die diese Grenze oder die Zyklenfreiheit verletzen, MUESSEN ausgelassen werden. Eine ungueltige Ableitung DARF kein ungueltiges Dokument erzeugen.
+
+#### Scenario: Gegenlaeufige Elternschaft
+- **GIVEN** A ist Vorfahr von B
+- **WHEN** B als Elternteil von A eingetragen wird
+- **THEN** wird die Aenderung atomar mit einem Abstammungsfehler abgelehnt
+
+#### Scenario: Ehepartner ist zugleich Kind
+- **GIVEN** A ist mit B verheiratet und A ist Elternteil von B
+- **WHEN** die automatische Ableitung ausgefuehrt wird
+- **THEN** entsteht keine Selbst-Elternschaft B nach B
+
+#### Scenario: Dritter Elternteil
+- **GIVEN** ein Kind besitzt bereits zwei unterschiedliche Eltern
+- **WHEN** ein dritter Elternteil manuell oder automatisch hinzugefuegt werden soll
+- **THEN** wird eine manuelle dritte Elternschaft abgelehnt und ein automatischer dritter Vorschlag ausgelassen

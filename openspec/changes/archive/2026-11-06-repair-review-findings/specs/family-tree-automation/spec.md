@@ -17,4 +17,4 @@ Das System MUST gerichtete Abstammungszyklen und Selbst-Elternschaften ablehnen.
 #### Scenario: Dritter Elternteil
 - **GIVEN** ein Kind besitzt bereits zwei unterschiedliche Eltern
 - **WHEN** ein dritter Elternteil manuell oder automatisch hinzugefuegt werden soll
-- **THEN** wird die bestaetigte Elternanzahlregel konsistent angewendet
+- **THEN** wird eine manuelle dritte Elternschaft abgelehnt und ein automatischer dritter Vorschlag ausgelassen
