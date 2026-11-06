@@ -20,6 +20,7 @@ import {
 import { mergeFamilyTrees } from './domain/family-tree-merge'
 import { synchronizeInferredRelationships } from './domain/inference'
 import { validateFamilyTreeDocument } from './domain/document-validation'
+import { finalizeDocument } from './domain/document-command'
 import {
   createMarriage,
   createParentChild,
@@ -367,6 +368,19 @@ function App() {
     }
   }, [searchMatches.length])
 
+  const commitMutation = (
+    next: FamilyTreeDocument,
+    positions: Map<string, Position> = new Map(),
+  ) => {
+    setDocument(next)
+    setActiveChildGroups([])
+    setTemporaryPositions(positions)
+    setForcePositions(new Map())
+    setIsDirty(true)
+    setSaveState('Ungespeichert')
+    setWorkflowError(null)
+  }
+
   const handleCollapseChildren = () => {
     if (!collapsibleChildGroup) return
 
@@ -439,7 +453,7 @@ function App() {
       return
     }
 
-    setDocument(result.value)
+    commitMutation(result.value)
     setUnfilteredPersonIds((current) => {
       if (!current.has(personId)) return current
 
@@ -447,18 +461,12 @@ function App() {
       next.delete(personId)
       return next
     })
-    setActiveChildGroups([])
-    setTemporaryPositions(new Map())
-    setForcePositions(new Map())
     setFitViewRequest((current) => current + 1)
     setPersonToCenter(null)
     setFocusPersonId(null)
     setMergeSourceId(null)
     setIsCreatingPerson(false)
     setConnectionDraft(null)
-    setIsDirty(true)
-    setSaveState('Ungespeichert')
-    setWorkflowError(null)
     setSelection({ type: 'person', id: mergeSourceId })
   }
 
@@ -614,7 +622,7 @@ function App() {
       return result.error
     }
 
-    const nextDocument = synchronizeInferredRelationships(result.value)
+    const nextDocument = result.value
     const savedPersonId = selectedPerson && !isCreatingPerson
       ? selectedPerson.id
       : result.value.persons[result.value.persons.length - 1]?.id
@@ -624,7 +632,7 @@ function App() {
         )
       : new Map<string, Position>()
 
-    setDocument(nextDocument)
+    commitMutation(nextDocument, positionsToKeep)
     if (isNewPerson && savedPersonId) {
       setUnfilteredPersonIds((current) => {
         const next = new Set(current)
@@ -632,13 +640,7 @@ function App() {
         return next
       })
     }
-    setActiveChildGroups([])
-    setTemporaryPositions(positionsToKeep)
-    setForcePositions(new Map())
     setPersonToCenter(isNewPerson ? savedPersonId ?? null : null)
-    setIsDirty(true)
-    setSaveState('Ungespeichert')
-    setWorkflowError(null)
     const savedPerson = savedPersonId
       ? nextDocument.persons.find((person) => person.id === savedPersonId)
       : undefined
@@ -667,7 +669,7 @@ function App() {
       return
     }
 
-    setDocument(result.value)
+    commitMutation(result.value)
     setUnfilteredPersonIds((current) => {
       if (!current.has(selectedPerson.id)) return current
 
@@ -675,9 +677,6 @@ function App() {
       next.delete(selectedPerson.id)
       return next
     })
-    setActiveChildGroups([])
-    setTemporaryPositions(new Map())
-    setForcePositions(new Map())
     setPersonToCenter(null)
     setFocusPersonId(null)
     setMergeSourceId(null)
@@ -688,9 +687,6 @@ function App() {
       setLocalAnchorId(null)
     }
     setSelection(undefined)
-    setIsDirty(true)
-    setSaveState('Ungespeichert')
-    setWorkflowError(null)
   }
 
   const handlePersonCancel = () => {
@@ -745,10 +741,11 @@ function App() {
       return result.error
     }
 
+    const existingRelationshipIds = new Set(document.relationships.map(({ id }) => id))
     const savedRelationshipId = connectionDraft
-      ? result.value.relationships[result.value.relationships.length - 1]?.id
+      ? result.value.relationships.find(({ id, inferredFrom }) => !existingRelationshipIds.has(id) && !inferredFrom)?.id
       : selectedRelationship?.id
-    const nextDocument = synchronizeInferredRelationships(result.value)
+    const nextDocument = result.value
     const generatedProjection = projectFamilyTree(nextDocument)
     const currentPositions = new Map(
       projection.nodes.map((node) => [node.id, node.position]),
@@ -778,13 +775,7 @@ function App() {
         )
       : new Map<string, Position>()
 
-    setDocument(nextDocument)
-    setActiveChildGroups([])
-    setTemporaryPositions(anchoredPositions)
-    setForcePositions(new Map())
-    setIsDirty(true)
-    setSaveState('Ungespeichert')
-    setWorkflowError(null)
+    commitMutation(nextDocument, anchoredPositions)
     const savedRelationship: Relationship | undefined = savedRelationshipId
       ? nextDocument.relationships.find((relationship) => relationship.id === savedRelationshipId)
       : undefined
@@ -810,12 +801,7 @@ function App() {
       return
     }
 
-    setDocument(synchronizeInferredRelationships(result.value))
-    setActiveChildGroups([])
-    setTemporaryPositions(new Map())
-    setForcePositions(new Map())
-    setIsDirty(true)
-    setSaveState('Ungespeichert')
+    commitMutation(result.value)
     setSelection(undefined)
   }
 
@@ -863,7 +849,8 @@ function App() {
     try {
       const openedFile = await filePort.open()
       if (!isCurrent()) return
-      const result = parseFamilyTreeYaml(openedFile.contents)
+      const parsed = parseFamilyTreeYaml(openedFile.contents)
+      const result = parsed.ok ? finalizeDocument(parsed.value) : parsed
       if (!result.ok) {
         setWorkflowError(`Die Datei konnte nicht geladen werden: ${result.error.message}`)
         return
@@ -871,7 +858,7 @@ function App() {
 
       if (revision.current !== startRevision && !window.confirm('Zwischenzeitlich geänderte Daten verwerfen?')) return
       documentIdentity.current += 1
-      setDocument(synchronizeInferredRelationships(result.value))
+      setDocument(result.value)
       setUnfilteredPersonIds(new Set())
       setActiveChildGroups([])
       setTemporaryPositions(new Map())

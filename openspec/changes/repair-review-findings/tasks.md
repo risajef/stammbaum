@@ -35,8 +35,8 @@
 
 ## 8. A1 Application boundary
 
-- [ ] 8.1 Exercise successful mutations and invalid candidates through existing public command/UI tests before extracting orchestration.
-- [ ] 8.2 Consolidate synchronization/validation and repeated state cleanup without behavior changes, run full unit/browser suites and build, update progress and commit A1.
+- [x] 8.1 Exercise successful mutations and invalid candidates through existing public command/UI tests before extracting orchestration.
+- [x] 8.2 Consolidate synchronization/validation and repeated state cleanup without behavior changes, run full unit/browser suites and build, update progress and commit A1.
 
 ## 9. A2 Graph computation
 

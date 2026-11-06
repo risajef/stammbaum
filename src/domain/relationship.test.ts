@@ -347,3 +347,12 @@ it('rejects a third parent consistently for edits and YAML imports', () => {
   document.relationships = ['woman-1', 'man-1'].map((fromId) => ({ id: fromId, type: 'parent-child', fromId, toId: 'child-1', status: 'explicit', sourceUrl: null }))
   expect(createParentChild(document, 'man-2', 'child-1')).toMatchObject({ ok: false, error: { code: 'too-many-parents' } })
 })
+
+it('returns a synchronized saveable document when parenthood is created', () => {
+  const document = documentWithPeople()
+  document.relationships = [{ id: 'marriage', type: 'marriage', fromId: 'woman-1', toId: 'man-1', status: 'explicit', sourceUrl: null }]
+  const result = createParentChild(document, 'woman-1', 'child-1')
+  expect(result).toMatchObject({ ok: true, value: { relationships: expect.arrayContaining([
+    expect.objectContaining({ fromId: 'man-1', toId: 'child-1', status: 'inferred' }),
+  ]) } })
+})

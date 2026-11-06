@@ -9,8 +9,7 @@ import type {
   Relationship,
   Result,
 } from './types'
-import { synchronizeInferredRelationships } from './inference'
-import { validateFamilyTreeDocument } from './document-validation'
+import { finalizeDocument } from './document-command'
 import {
   comparePartialDates,
   isValidPartialDate,
@@ -309,22 +308,6 @@ const consolidateRelationships = (
   return { ok: true, value: [...consolidated.values()] }
 }
 
-const hasTooManyParents = (document: FamilyTreeDocument): string | null => {
-  const parentsByChild = new Map<string, Set<string>>()
-  for (const relationship of document.relationships) {
-    if (relationship.type !== 'parent-child') continue
-    const parents = parentsByChild.get(relationship.toId) ?? new Set<string>()
-    parents.add(relationship.fromId)
-    parentsByChild.set(relationship.toId, parents)
-  }
-
-  for (const [childId, parents] of parentsByChild) {
-    if (parents.size > 2) return childId
-  }
-
-  return null
-}
-
 export const createEmptyDocument = (): FamilyTreeDocument => ({
   schemaVersion: 1,
   persons: [],
@@ -343,13 +326,7 @@ export const createPerson = (
     return { ok: false, error: validationError }
   }
 
-  return {
-    ok: true,
-    value: {
-      ...document,
-      persons: [...document.persons, person],
-    },
-  }
+  return finalizeDocument({ ...document, persons: [...document.persons, person] })
 }
 
 export const removePerson = (
@@ -375,19 +352,7 @@ export const removePerson = (
       (relationship) => relationship.fromId !== personId && relationship.toId !== personId,
     ),
   }
-  const synchronized = synchronizeInferredRelationships(candidate)
-  const validationError = validateFamilyTreeDocument(synchronized)
-  if (validationError) {
-    return {
-      ok: false,
-      error: {
-        ...validationError,
-        code: 'person-remove-invalid-document',
-      },
-    }
-  }
-
-  return { ok: true, value: synchronized }
+  return finalizeDocument(candidate)
 }
 
 export const mergePersons = (
@@ -434,32 +399,11 @@ export const mergePersons = (
       .map((person) => person.id === survivorId ? personResult.value : person),
     relationships: relationships.value,
   }
-  const synchronized = synchronizeInferredRelationships(candidate)
-  const childWithTooManyParents = hasTooManyParents(synchronized)
-  if (childWithTooManyParents) {
-    return {
-      ok: false,
-      error: error(
-        'person-merge-too-many-parents',
-        'Die Fusion würde einem Kind mehr als zwei Eltern geben.',
-        undefined,
-        childWithTooManyParents,
-      ),
-    }
+  const result = finalizeDocument(candidate)
+  if (!result.ok && result.error.code === 'too-many-parents') {
+    return { ok: false, error: { ...result.error, code: 'person-merge-too-many-parents' } }
   }
-
-  const validationError = validateFamilyTreeDocument(synchronized)
-  if (validationError) {
-    return {
-      ok: false,
-      error: {
-        ...validationError,
-        code: 'person-merge-invalid-document',
-      },
-    }
-  }
-
-  return { ok: true, value: synchronized }
+  return result
 }
 
 export const updatePerson = (
@@ -500,13 +444,9 @@ export const updatePerson = (
   const persons = [...document.persons]
   persons[personIndex] = person
 
-  const candidate = synchronizeInferredRelationships({ ...document, persons })
-  const documentError = validateFamilyTreeDocument(candidate)
-  if (documentError) {
-    return { ok: false, error: {
-      ...documentError,
-      ...(documentError.code === 'invalid-marriage-span' ? { field: 'deathYear' } : {}),
-    } }
+  const result = finalizeDocument({ ...document, persons })
+  if (!result.ok && result.error.code === 'invalid-marriage-span') {
+    return { ok: false, error: { ...result.error, field: 'deathYear' } }
   }
-  return { ok: true, value: candidate }
+  return result
 }
