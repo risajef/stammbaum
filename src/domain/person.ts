@@ -500,11 +500,13 @@ export const updatePerson = (
   const persons = [...document.persons]
   persons[personIndex] = person
 
-  return {
-    ok: true,
-    value: {
-      ...document,
-      persons,
-    },
+  const candidate = synchronizeInferredRelationships({ ...document, persons })
+  const documentError = validateFamilyTreeDocument(candidate)
+  if (documentError) {
+    return { ok: false, error: {
+      ...documentError,
+      ...(documentError.code === 'invalid-marriage-span' ? { field: 'deathYear' } : {}),
+    } }
   }
+  return { ok: true, value: candidate }
 }

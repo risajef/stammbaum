@@ -10,8 +10,8 @@
 
 ## 3. F3 Atomic valid person edits
 
-- [ ] 3.1 Observe a failing public-command regression for a death edit invalidating a marriage.
-- [ ] 3.2 Reject the invalid candidate with a field error, verify domain/YAML suites and full unit tests, update progress and commit F3.
+- [x] 3.1 Observe a failing public-command regression for a death edit invalidating a marriage.
+- [x] 3.2 Reject the invalid candidate with a field error, verify domain/YAML suites and full unit tests, update progress and commit F3.
 
 ## 4. F4 Duplicate marriages
 

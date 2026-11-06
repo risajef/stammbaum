@@ -548,3 +548,14 @@ it.each([
     expect(document).toEqual(original)
   }
 })
+
+it('rejects a death edit that predates an existing marriage', () => {
+  const document = mergeDocument(
+    [mergePerson('a'), mergePerson('spouse', { gender: 'man' })],
+    [mergeRelationship('m', 'marriage', 'a', 'spouse', { startDate: '2000' })],
+  )
+  expect(updatePerson(document, 'a', { deathYear: '1990' })).toMatchObject({
+    ok: false, error: { code: 'invalid-marriage-span', field: 'deathYear' },
+  })
+  expect(document.persons[0]?.deathYear).toBeNull()
+})
