@@ -45,7 +45,7 @@
 
 ## 10. T1 Rendering readiness
 
-- [ ] 10.1 Replace unrelated status readiness with expected canvas-node readiness in the intermittent component test, verify focused and full suite runs, update progress and commit T1.
+- [x] 10.1 Replace unrelated status readiness with expected canvas-node readiness in the intermittent component test, verify focused and full suite runs, update progress and commit T1.
 
 ## 11. T2 Verification and delivery
 

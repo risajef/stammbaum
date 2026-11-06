@@ -15,7 +15,7 @@ Each fix receives a separate commit with its regression evidence and progress up
 | F7 Synthetic graph ID collisions | Done | Collision regression red then green; deterministic group IDs avoid imported IDs and other marriage bases; projection canonicalizes supplied groups. All projection/connection tests and 32 browser tests pass. Full suite exposed another pre-existing canvas-readiness race (T1). |
 | A1 Application command and state boundaries | Pending | |
 | A2 Structural layout and duplicate matching cost | Pending | |
-| T1 Intermittent canvas readiness test | Pending | |
+| T1 Intermittent canvas readiness test | Done | Full-suite failure reproduced in the filter/save test after only file-label readiness. Loaded-canvas helper and awaited person queries now guard node interactions. All 209 unit tests and a separate 33-test App run pass. Original three-parent merge fixture was superseded by import rejection in F5. |
 | T2 Verification commands, CI, production smoke, generated output and test docs | Pending | |
 
 ## Policy and test boundaries

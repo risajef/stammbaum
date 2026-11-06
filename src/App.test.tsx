@@ -149,6 +149,11 @@ const stubYamlOpen = (contents: string, name = 'children.yaml') => {
   }]))
 }
 
+const loadedCanvas = async (filename: string) => {
+  await screen.findByText(`Geöffnet: ${filename}`)
+  await waitFor(() => expect(document.querySelector('.person-node')).toBeInTheDocument())
+}
+
 const edgeById = async (id: string) => {
   await waitFor(() =>
     expect(document.querySelector(`[data-testid="rf__edge-${id}"]`)).toBeInTheDocument(),
@@ -363,7 +368,7 @@ describe('application workbench', () => {
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     const duplicatePanel = await screen.findByRole('region', { name: 'Duplikate' })
     const pairs = within(duplicatePanel).getAllByRole('listitem')
@@ -383,7 +388,7 @@ describe('application workbench', () => {
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     const duplicatePanel = await screen.findByRole('region', { name: 'Duplikate' })
     const canvasPanel = screen.getByRole('region', { name: 'Stammbaum-Arbeitsfläche' })
@@ -409,7 +414,7 @@ describe('application workbench', () => {
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     const annaNode = screen
       .getAllByText('Anna Weber')
@@ -444,7 +449,7 @@ relationships: []`
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: leaf.yaml')).toBeVisible())
+    await loadedCanvas('leaf.yaml')
     fireEvent.click(await screen.findByText('Leaf Test'))
     expect(screen.getByRole('heading', { name: 'Person bearbeiten' })).toBeInTheDocument()
 
@@ -483,7 +488,7 @@ relationships: []`
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: filter.yaml')).toBeVisible())
+    await loadedCanvas('filter.yaml')
     fireEvent.click(await screen.findByText('Anker Test'))
 
     fireEvent.click(screen.getByLabelText('Lokale Ansicht'))
@@ -549,7 +554,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: filters.yaml')).toBeVisible())
+    await loadedCanvas('filters.yaml')
 
     const allPeople = screen.getByRole('button', { name: 'Alle Personen' })
     const bloodFilter = screen.getByRole('button', { name: 'Nur Blutsverwandte' })
@@ -575,12 +580,12 @@ relationships:
     fireEvent.click(directFilter)
     expect(screen.getByText('4 Personen')).toBeVisible()
 
-    fireEvent.click(screen.getByText('Anchor Test'))
+    fireEvent.click(await screen.findByText('Anchor Test'))
     fireEvent.click(directFilter)
     expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
     expect(screen.getByLabelText('Vorname')).toHaveValue('Anchor')
 
-    fireEvent.click(screen.getByText('Ancestor Partner'))
+    fireEvent.click(await screen.findByText('Ancestor Partner'))
     expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
     expect(screen.getByLabelText('Vorname')).toHaveValue('Ancestor')
 
@@ -666,11 +671,11 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: descendants.yaml')).toBeVisible())
+    await loadedCanvas('descendants.yaml')
 
     const descendantsFilter = screen.getByRole('button', { name: 'Nachkommen' })
     const extendedDescendantsFilter = screen.getByRole('button', { name: 'Erweiterte Nachkommen' })
-    fireEvent.click(screen.getByText('Anchor Person'))
+    fireEvent.click(await screen.findByText('Anchor Person'))
     fireEvent.click(descendantsFilter)
 
     expect(screen.getByText('5 von 6 sichtbar')).toBeVisible()
@@ -679,7 +684,7 @@ relationships:
     expect(screen.getByText('Partner Person')).toBeVisible()
     expect(screen.getByText('Partner Child')).toBeVisible()
 
-    fireEvent.click(screen.getByText('Child Person'))
+    fireEvent.click(await screen.findByText('Child Person'))
     expect(screen.getByText('5 von 6 sichtbar')).toBeVisible()
     expect(screen.getByLabelText('Vorname')).toHaveValue('Child')
 
@@ -755,14 +760,14 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: combined.yaml')).toBeVisible())
+    await loadedCanvas('combined.yaml')
 
     const combinedFilter = screen.getByRole('button', { name: 'Direkte Vor und Nachfahren' })
     fireEvent.click(await screen.findByText('Anchor Person'))
     fireEvent.click(combinedFilter)
     expect(screen.getByText('4 von 5 sichtbar')).toBeVisible()
 
-    fireEvent.click(screen.getByText('Child Person'))
+    fireEvent.click(await screen.findByText('Child Person'))
     expect(screen.getByText('4 von 5 sichtbar')).toBeVisible()
     expect(screen.getByLabelText('Vorname')).toHaveValue('Child')
 
@@ -792,9 +797,9 @@ relationships: []`
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: filters.yaml')).toBeVisible())
+    await loadedCanvas('filters.yaml')
 
-    fireEvent.click(screen.getByText('Anchor Test'))
+    fireEvent.click(await screen.findByText('Anchor Test'))
     fireEvent.click(screen.getByRole('button', { name: 'Nur Blutsverwandte' }))
     expect(screen.getByText('1 von 1 sichtbar')).toBeVisible()
 
@@ -865,9 +870,9 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: export.yaml')).toBeVisible())
+    await loadedCanvas('export.yaml')
 
-    fireEvent.click(screen.getByText('Ernst Weber'))
+    fireEvent.click(await screen.findByText('Ernst Weber'))
     fireEvent.click(screen.getByRole('button', { name: 'Direkte Vorfahren' }))
     expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
 
@@ -1050,7 +1055,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     const marriageEdge = await edgeById('marriage')
     fireEvent.click(marriageEdge)
@@ -1074,10 +1079,10 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     await waitFor(() => expect(screen.getByText('Anna Weber')).toBeVisible())
-    fireEvent.click(screen.getByText('Anna Weber'))
+    fireEvent.click(await screen.findByText('Anna Weber'))
     fireEvent.click(screen.getByRole('button', { name: 'Person entfernen' }))
 
     expect(confirm).toHaveBeenCalledWith('Person wirklich entfernen?')
@@ -1095,10 +1100,10 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     await waitFor(() => expect(screen.getByText('Anna Weber')).toBeVisible())
-    fireEvent.click(screen.getByText('Anna Weber'))
+    fireEvent.click(await screen.findByText('Anna Weber'))
     fireEvent.click(screen.getByRole('button', { name: 'Person entfernen' }))
 
     expect(screen.getByText('Anna Weber')).toBeVisible()
@@ -1174,7 +1179,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     await waitFor(() =>
       expect(document.querySelector('[data-testid="rf__edge-marriage"]')).toBeInTheDocument(),
@@ -1186,7 +1191,7 @@ relationships:
     fireEvent.click(screen.getByRole('button', { name: '2 gemeinsame Kinder einklappen' }))
     expect(screen.getByText('2 Kinder', { selector: 'strong' })).toBeVisible()
 
-    fireEvent.click(screen.getByText('2 Kinder', { selector: 'strong' }))
+    fireEvent.click(await screen.findByText('2 Kinder', { selector: 'strong' }))
     expect(screen.getByText('Kindergruppe', { selector: 'p' })).toBeVisible()
 
     fireEvent.click(screen.getByRole('button', { name: 'Kinder auffächern' }))
@@ -1203,7 +1208,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
     fireEvent.click(await edgeById('marriage'))
     fireEvent.click(screen.getByRole('button', { name: '2 gemeinsame Kinder einklappen' }))
 
@@ -1244,7 +1249,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
     fireEvent.click(await edgeById('marriage'))
     fireEvent.click(screen.getByRole('button', { name: '2 gemeinsame Kinder einklappen' }))
     await waitFor(() => expect(childGroupNode()).toBeInTheDocument())
@@ -1254,12 +1259,12 @@ relationships:
     expect(childGroupNode()).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
     fireEvent.click(await edgeById('marriage'))
     fireEvent.click(screen.getByRole('button', { name: '2 gemeinsame Kinder einklappen' }))
     await waitFor(() => expect(childGroupNode()).toBeInTheDocument())
 
-    fireEvent.click(screen.getByText('Anna Weber'))
+    fireEvent.click(await screen.findByText('Anna Weber'))
     fireEvent.click(screen.getByRole('button', { name: 'Person speichern' }))
 
     await waitFor(() => expect(screen.getByText('Lina Weber')).toBeVisible())
@@ -1272,7 +1277,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
     fireEvent.click(await edgeById('marriage'))
     fireEvent.click(screen.getByRole('button', { name: '2 gemeinsame Kinder einklappen' }))
     await waitFor(() => expect(childGroupNode()).toBeInTheDocument())
@@ -1303,7 +1308,7 @@ relationships:
 
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
-    await waitFor(() => expect(screen.getByText('Geöffnet: children.yaml')).toBeVisible())
+    await loadedCanvas('children.yaml')
 
     fireEvent.click(screen.getByRole('button', { name: 'Federungsansicht' }))
 
