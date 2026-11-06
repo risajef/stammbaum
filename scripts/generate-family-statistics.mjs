@@ -3,13 +3,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { parse } from 'yaml'
+import { parsePartialDate } from '../src/domain/life-date.ts'
 
 const usage = [
   'Verwendung: node scripts/generate-family-statistics.mjs <stammbaum.yaml>',
   '  [--output familien-statistik.html] [--as-of YYYY-MM-DD]',
 ].join('\n')
-
-const partialDatePattern = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/
 
 const asRecord = (value) => (
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -28,19 +27,8 @@ const datePartsOf = (value) => {
 
   if (value === null || value === undefined) return null
 
-  const normalized = typeof value === 'number'
-    ? (Number.isInteger(value) ? String(value).padStart(4, '0') : String(value))
-    : String(value).trim()
-  const match = normalized.match(partialDatePattern)
-  if (!match) return null
-
-  const year = Number(match[1])
-  const month = match[2] ? Number(match[2]) : null
-  const day = match[3] ? Number(match[3]) : null
-  if (month !== null && (month < 1 || month > 12)) return null
-  if (day !== null && (month === null || day < 1 || day > 31)) return null
-
-  return { year, month, day }
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  return parsePartialDate(value)
 }
 
 const dateIsApproximate = (parts) => parts.month === null || parts.day === null

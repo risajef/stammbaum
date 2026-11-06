@@ -387,3 +387,10 @@ it.each(['cycle', 'third-parent'])('rejects invalid ancestry on import: %s', (ki
   }
   expect(parseFamilyTreeYaml(JSON.stringify(document))).toMatchObject({ ok: false, error: { code: kind === 'cycle' ? 'ancestry-cycle' : 'too-many-parents' } })
 })
+
+it('round trips finite fractional positions accepted by the domain', () => {
+  const document = structuredClone(documentFixture)
+  document.persons[0]!.position = { x: 1.5, y: 2.5 }
+  const result = parseFamilyTreeYaml(serializeFamilyTreeYaml(document))
+  expect(result).toMatchObject({ ok: true, value: { persons: [expect.objectContaining({ position: { x: 1.5, y: 2.5 } }), expect.anything(), expect.anything()] } })
+})

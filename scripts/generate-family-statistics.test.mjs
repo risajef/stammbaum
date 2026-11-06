@@ -101,3 +101,11 @@ test('ignores incomplete dates without losing other usable observations', () => 
   assert.deepEqual(statistics.marriageAges, [])
   assert.deepEqual(statistics.remarriageGaps, [])
 })
+
+test('excludes impossible calendar dates while accepting Gregorian leap days', () => {
+  const statistics = buildStatistics({
+    persons: [person('bad', '1900-02-31', '1950-03-01'), person('leap', '2000-02-29', '2020-03-01')],
+    relationships: [],
+  })
+  assert.deepEqual(statistics.personAges.map(({ personId, age }) => ({ personId, age })), [{ personId: 'leap', age: 20 }])
+})

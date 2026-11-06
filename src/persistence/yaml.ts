@@ -13,8 +13,8 @@ import type {
 
 const positionSchema = z
   .object({
-    x: z.number().int(),
-    y: z.number().int(),
+    x: z.number().finite(),
+    y: z.number().finite(),
   })
   .strict()
 

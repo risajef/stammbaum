@@ -25,8 +25,8 @@
 
 ## 6. F6 Consistent value validation
 
-- [ ] 6.1 Observe failing round-trip regression for fractional positions and script regression for invalid calendar days.
-- [ ] 6.2 Share valid calendar rules and position contract, run unit tests, script tests and build, update progress and commit F6.
+- [x] 6.1 Observe failing round-trip regression for fractional positions and script regression for invalid calendar days.
+- [x] 6.2 Share valid calendar rules and position contract, run unit tests, script tests and build, update progress and commit F6.
 
 ## 7. F7 Graph identity
 
