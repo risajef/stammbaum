@@ -51,3 +51,7 @@
 
 - [ ] 11.1 Add combined verification/script commands, CI, production-subpath smoke coverage and test documentation; ignore disposable tracked outputs; verify commands and production browser check, update progress and commit T2.
 - [ ] 11.2 Validate OpenSpec, finish task/progress records, verify commit separation and clean subrepo; confirm no parent website or pointer commit.
+
+## 12. Final command-boundary audit
+
+- [x] 12.1 Observe source-less automatic-origin and empty-generated-ID regressions, reject invalid metadata before committing command results, and verify full unit/script/build checks.

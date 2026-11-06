@@ -29,6 +29,10 @@ export const validateFamilyTreeDocument = (
   const marriages = new Set(document.relationships.filter((r) => r.type === 'marriage').map((r) => JSON.stringify([r.fromId, r.toId].sort())))
   const personIds = new Set<string>()
   for (const person of document.persons) {
+    if (!person.id) return error('invalid-person-id', 'Die Personen-ID darf nicht leer sein.')
+    if (person.position && (!Number.isFinite(person.position.x) || !Number.isFinite(person.position.y))) {
+      return error('invalid-position', 'Die Position muss aus endlichen Zahlen bestehen.', person.id)
+    }
     if (personIds.has(person.id)) {
       return error('duplicate-person-id', 'Eine Personen-ID kommt mehrfach vor.', person.id)
     }
@@ -71,6 +75,7 @@ export const validateFamilyTreeDocument = (
   const marriagePairs = new Set<string>()
   const parentChildPairs = new Set<string>()
   for (const relationship of document.relationships) {
+    if (!relationship.id) return error('invalid-relationship-id', 'Die Beziehungs-ID darf nicht leer sein.')
     if (relationshipIds.has(relationship.id)) {
       return error(
         'duplicate-relationship-id',

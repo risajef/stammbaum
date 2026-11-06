@@ -559,3 +559,8 @@ it('rejects a death edit that predates an existing marriage', () => {
   })
   expect(document.persons[0]?.deathYear).toBeNull()
 })
+
+it('rejects an empty generated identifier before producing an unsaveable person', () => {
+  expect(createPerson(createEmptyDocument(), { firstName: 'Anna', lastName: 'Weber' }, () => ''))
+    .toMatchObject({ ok: false, error: { code: 'invalid-person-id' } })
+})

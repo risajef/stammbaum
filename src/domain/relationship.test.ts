@@ -356,3 +356,8 @@ it('returns a synchronized saveable document when parenthood is created', () => 
     expect.objectContaining({ fromId: 'man-1', toId: 'child-1', status: 'inferred' }),
   ]) } })
 })
+
+it('rejects automatic provenance without an inference source instead of losing the command', () => {
+  expect(createParentChild(documentWithPeople(), 'woman-1', 'child-1', { origin: 'automatic-inference' }))
+    .toMatchObject({ ok: false, error: { code: 'invalid-inference' } })
+})
