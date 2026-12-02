@@ -176,6 +176,55 @@ test('counts full names and adjacent births for each fully dated parent pair', (
   assert.match(html, /<title>0–5: 1<\/title>/)
 })
 
+test('counts trimmed origin places, keeps case variants separate, and omits missing places', () => {
+  const statistics = buildStatistics({
+    persons: [
+      { ...person('a', null), originPlace: 'Siblingen' },
+      { ...person('b', null), originPlace: '  Siblingen  ' },
+      { ...person('c', null), originPlace: 'siblingen' },
+      { ...person('d', null), originPlace: '<img src=x onerror=alert(1)>' },
+      { ...person('e', null), originPlace: '   ' },
+      person('f', null),
+    ],
+    relationships: [],
+  })
+
+  assert.equal(statistics.originPlaceCounts.find(({ label }) => label === 'Siblingen').count, 2)
+  assert.equal(statistics.originPlaceCounts.find(({ label }) => label === 'siblingen').count, 1)
+  assert.equal(statistics.originPlaceCounts.find(({ label }) => label.startsWith('<img')).count, 1)
+  assert.equal(statistics.originPlaceCounts.some(({ label }) => label === ''), false)
+
+  const html = generateStatisticsHtml(statistics)
+  assert.match(html, /Häufigste Herkunftsorte/)
+  assert.match(html, /Nicht angegebene Herkunftsorte sind nicht enthalten/)
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
+  assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/)
+})
+
+test('shows at most the 20 most common origin places', () => {
+  const statistics = buildStatistics({
+    persons: Array.from({ length: 21 }, (_, index) => ({
+      ...person(`person-${index}`, null),
+      originPlace: `Ort ${String(index).padStart(2, '0')}`,
+    })),
+    relationships: [],
+  })
+
+  assert.equal(statistics.originPlaceCounts.length, 20)
+  assert.ok(statistics.originPlaceCounts.some(({ label }) => label === 'Ort 19'))
+  assert.ok(!statistics.originPlaceCounts.some(({ label }) => label === 'Ort 20'))
+})
+
+test('shows an empty state when no origin places are recorded', () => {
+  const html = generateStatisticsHtml(buildStatistics({
+    persons: [person('a', null), { ...person('b', null), originPlace: '' }],
+    relationships: [],
+  }))
+
+  assert.match(html, /Häufigste Herkunftsorte/)
+  assert.match(html, /Keine Herkunftsorte erfasst\./)
+})
+
 test('counts common children per marriage even when the marriage has no start date', () => {
   const statistics = buildStatistics({
     persons: [person('parent-a', '1900'), person('parent-b', '1902'), person('child', '1925')],
@@ -214,7 +263,7 @@ test('shows mean and median alongside all six requested distributions', () => {
   const html = generateStatisticsHtml(statistics)
   const notes = [...html.matchAll(/<p class="chart-note">([^<]+)<\/p>/g)].map((match) => match[1])
 
-  assert.equal(notes.length, 10)
+  assert.equal(notes.length, 11)
   assert.ok(notes.some((note) => note.includes('Durchschnitt 48.8 Jahre · Median 50 Jahre')))
   assert.ok(notes.some((note) => note.includes('Durchschnitt 1 Kind · Median 1 Kind')))
   assert.ok(notes.some((note) => note.includes('Durchschnitt 30 Jahre · Median 30 Jahre')))

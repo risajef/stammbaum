@@ -276,14 +276,14 @@ const marriageOutcomesFor = (document, personsById) => {
   return { marriagesPerPerson: [...countsByPerson.values()], dissolutionCounts, marriageDurations }
 }
 
-const mostFrequentNames = (persons, field) => {
+const mostFrequentValues = (persons, field) => {
   const counts = new Map()
   for (const person of persons) {
-    const name = person[field]?.trim()
-    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+    const value = typeof person[field] === 'string' ? person[field].trim() : ''
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
   }
-  return [...counts].sort(([firstName, firstCount], [secondName, secondCount]) =>
-    secondCount - firstCount || firstName.localeCompare(secondName, 'de-CH'))
+  return [...counts].sort(([firstValue, firstCount], [secondValue, secondCount]) =>
+    secondCount - firstCount || firstValue.localeCompare(secondValue, 'de-CH'))
     .slice(0, 20)
     .map(([label, count]) => ({ label, count }))
 }
@@ -344,8 +344,9 @@ export const buildStatistics = (inputDocument, options = {}) => {
     marriageChildCounts: marriageChildCountsFor(document, personsById, childrenByParent),
     remarriageGaps: remarriageGapsFor(document, personsById),
     ...marriageOutcomesFor(document, personsById),
-    firstNameCounts: mostFrequentNames(document.persons, 'firstName'),
-    lastNameCounts: mostFrequentNames(document.persons, 'lastName'),
+    firstNameCounts: mostFrequentValues(document.persons, 'firstName'),
+    lastNameCounts: mostFrequentValues(document.persons, 'lastName'),
+    originPlaceCounts: mostFrequentValues(document.persons, 'originPlace'),
     ...birthGapsFor(personsById, childrenByParent),
   }
 }
@@ -444,10 +445,10 @@ const renderHistogramSvg = (values, {
   </svg>`
 }
 
-const renderNameBars = (names) => {
-  if (!names.length) return '<p class="empty-chart">Keine Namen erfasst.</p>'
-  const maxCount = names[0].count
-  return `<ul class="name-bars">${names.map(({ label, count }) => `
+const renderFrequencyBars = (entries, emptyMessage) => {
+  if (!entries.length) return `<p class="empty-chart">${escapeHtml(emptyMessage)}</p>`
+  const maxCount = entries[0].count
+  return `<ul class="frequency-bars">${entries.map(({ label, count }) => `
     <li><span>${escapeHtml(label)}</span><span class="name-bar-track" aria-hidden="true"><i style="width:${count / maxCount * 100}%"></i></span><strong>${count}</strong></li>`).join('')}
   </ul>`
 }
@@ -543,8 +544,8 @@ export const generateStatisticsHtml = (statistics, options = {}) => {
       .axis-label { fill: #536174; font-size: 12px; }
       .axis-title { fill: #344054; font-size: 13px; font-weight: 600; }
       .chart-note, .empty-chart { color: #667085; font-size: .85rem; margin: 10px 0 0; }
-      .name-bars { display: grid; gap: 0.45rem; padding: 0; margin: 0; list-style: none; }
-      .name-bars li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) auto; gap: 0.6rem; align-items: center; font-size: 0.85rem; overflow-wrap: anywhere; }
+      .frequency-bars { display: grid; gap: 0.45rem; padding: 0; margin: 0; list-style: none; }
+      .frequency-bars li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) auto; gap: 0.6rem; align-items: center; font-size: 0.85rem; overflow-wrap: anywhere; }
       .name-bar-track { height: 0.75rem; background: #edf2f7; border-radius: 0.2rem; overflow: hidden; }
       .name-bar-track i { display: block; height: 100%; background: #2563eb; }
       .footnote { color: #667085; font-size: .82rem; line-height: 1.5; margin-top: 22px; }
@@ -567,8 +568,9 @@ export const generateStatisticsHtml = (statistics, options = {}) => {
       ${chartFrame('Anzahl Ehen pro Person', marriageCountChart, 'Alle erfassten Ehen zählen, auch undatierte und abgeleitete Ehen. 0 steht für Personen ohne erfasste Ehe.')}
       ${chartFrame('Eheauflösungsgründe', dissolutionChart, 'Scheidungshinweise stammen aus Ehekommentaren. Ein Sterbedatum nach dem Ehestart gilt als wahrscheinliches Ende, sofern keine frühere datierte Folgeehe oder ein Scheidungshinweis vorliegt.')}
       ${chartFrame('Zeit bis zur Wiederheirat', remarriageChart, remarriageNote)}
-      ${chartFrame('Häufigste Vornamen', renderNameBars(statistics.firstNameCounts ?? []), 'Die 20 häufigsten Vornamen. Mehrteilige Vornamen zählen gemeinsam.')}
-      ${chartFrame('Häufigste Nachnamen', renderNameBars(statistics.lastNameCounts ?? []), 'Die 20 häufigsten Nachnamen. Schreibvarianten zählen separat.')}
+      ${chartFrame('Häufigste Vornamen', renderFrequencyBars(statistics.firstNameCounts ?? [], 'Keine Namen erfasst.'), 'Die 20 häufigsten Vornamen. Mehrteilige Vornamen zählen gemeinsam.')}
+      ${chartFrame('Häufigste Nachnamen', renderFrequencyBars(statistics.lastNameCounts ?? [], 'Keine Namen erfasst.'), 'Die 20 häufigsten Nachnamen. Schreibvarianten zählen separat.')}
+      ${chartFrame('Häufigste Herkunftsorte', renderFrequencyBars(statistics.originPlaceCounts ?? [], 'Keine Herkunftsorte erfasst.'), 'Die 20 häufigsten Herkunftsorte. Nicht angegebene Herkunftsorte sind nicht enthalten.')}
       ${chartFrame('Abstände zwischen Geburten', birthGapChart, birthGapNote)}
       <p class="footnote">Ehen ohne Startdatum sowie Personen ohne benötigte Geburts-, Todes- oder Heiratsdaten können in den jeweiligen Diagrammen nicht erscheinen.</p>
     </main>
