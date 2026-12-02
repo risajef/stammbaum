@@ -12,7 +12,7 @@ Das System MUST einen zugänglichen Button „Exportieren“ anbieten. Beim Ausl
 
 #### Scenario: Eine direkte Vorfahrenansicht wird als Teilbaum exportiert
 
-- **GIVEN** die Ansicht zeigt nach dem Filter „Direkte Vorfahren“ nur einen Anker, seine direkten Vorfahren und deren eingeschlossene Partner
+- **GIVEN** die Ansicht zeigt nach dem Filter „Direkte Vorfahren“ nur den Anker und die entlang erfasster Eltern-Kind-Beziehungen erreichbaren Vorfahren
 - **WHEN** die Benutzerin „Exportieren“ auslöst
 - **THEN** wird eine YAML-Datei mit genau diesen sichtbaren Personen und ihren vollständig sichtbaren Beziehungen erzeugt
 - **AND** ausgeblendete Personen und Beziehungen mit ausgeblendeten Endpunkten fehlen

@@ -8,7 +8,7 @@ Diese Capability verbessert die Orientierung in grossen Stammbauemen durch Suche
 
 ### Requirement: Personen koennen in der aktuellen Ansicht gesucht und angesprungen werden
 
-Das System MUST eine Suche nach Teiltreffern in Vor- und Nachnamen der aktuell sichtbaren Personen anbieten. Die Suche MUST Gross- und Kleinschreibung ignorieren. Treffer MUESSEN vom aeltesten zum juengsten bekannten Geburtsdatum geordnet werden; ein Vergleich darf nur bekannte Jahr-, Monats- und Tageskomponenten verwenden. Unbekannte, ungueltige oder nicht sicher vergleichbare Geburtsdaten MUESSEN am Ende beziehungsweise in stabiler Dokumentreihenfolge verbleiben. Die Aktionen fuer naechsten und vorherigen Treffer MUESSEN den jeweiligen Node auswaehlen und in der aktuellen Arbeitsflaeche anspringen; am Ende MUSS die Navigation zyklisch am anderen Ende fortsetzen. Bei null Treffern MUESSEN die Navigationsaktionen deaktiviert sein.
+Das System MUST eine Suche nach Teiltreffern in Namen, Ortschaft und Beruf der aktuell sichtbaren Personen anbieten. Die Suche MUST Gross- und Kleinschreibung ignorieren. Treffer MUESSEN vom aeltesten zum juengsten bekannten Geburtsdatum geordnet werden; ein Vergleich darf nur bekannte Jahr-, Monats- und Tageskomponenten verwenden. Unbekannte, ungueltige oder nicht sicher vergleichbare Geburtsdaten MUESSEN am Ende beziehungsweise in stabiler Dokumentreihenfolge verbleiben. Die Aktionen fuer naechsten und vorherigen Treffer MUESSEN den jeweiligen Node auswaehlen und in der aktuellen Arbeitsflaeche anspringen; am Ende MUSS die Navigation zyklisch am anderen Ende fortsetzen. Bei null Treffern MUESSEN die Navigationsaktionen deaktiviert sein.
 
 #### Scenario: Teiltreffer finden und zum naechsten Treffer springen
 
@@ -30,9 +30,120 @@ Das System MUST eine Suche nach Teiltreffern in Vor- und Nachnamen der aktuell s
 
 #### Scenario: Keine Treffer deaktivieren die Navigation
 
-- **GIVEN** kein sichtbarer Vor- oder Nachname passt zur Suche
+- **GIVEN** kein sichtbarer Name, Ort oder Beruf passt zur Suche
 - **WHEN** die Suchergebnisse angezeigt werden
 - **THEN** wird kein Node ausgewaehlt und die Vor-/Naechster-Treffer-Aktionen sind deaktiviert
+
+#### Scenario: Ortschaft oder Beruf finden
+
+- **GIVEN** eine sichtbare Person hat die Ortschaft Siblingen und den Beruf Landwirt
+- **WHEN** die Benutzerin nach `SIBL` oder `wirt` sucht
+- **THEN** erscheint die Person in den Treffern und lässt sich anspringen
+
+### Requirement: Ortschaft und Beruf sind in der Arbeitsfläche sichtbar
+
+Die Arbeitsfläche MUST eine angegebene Ortschaft auf dem Personenknoten und einen angegebenen Beruf in den Personendetails anzeigen. Fehlende oder leere Werte MUST die entsprechende Zeile auslassen.
+
+#### Scenario: Anzeige importierter Angaben
+
+- **GIVEN** eine YAML-Datei enthält eine Person mit Ortschaft und Beruf sowie eine Person ohne diese Angaben
+- **WHEN** die Arbeitsfläche angezeigt und die erste Person ausgewählt wird
+- **THEN** steht die Ortschaft auf deren Knoten und der Beruf in den Personendetails
+- **AND** bei der anderen Person fehlen die entsprechenden Zeilen
+
+### Requirement: Die Arbeitsfläche ist nach Ortschaft filterbar
+
+Die Arbeitsfläche MUST eine Einzelauswahl der im Dokument vorkommenden Ortschaften mit der Option «Alle Ortschaften» anbieten. Eine Ortsauswahl MUST die bestehenden Ansichtsfilter um den gewählten Ort ergänzen. Personen ohne Ortschaft erfüllen den Ortsfilter nur bei «Alle Ortschaften». Die Speicherausnahme für neue Personen gilt auch für diesen Filter.
+
+#### Scenario: Ortschaft mit bestehenden Filtern kombinieren
+
+- **GIVEN** ein Stammbaum enthält Personen aus mehreren Ortschaften und Personen ohne Ortschaft
+- **WHEN** die Benutzerin eine Ortschaft und den Leaf-Filter auswählt
+- **THEN** bleiben nur die Personen der gewählten Ortschaft sichtbar, die den Leaf-Filter erfüllen
+- **AND** die Suche liefert nur Treffer aus der sichtbaren Menge
+
+#### Scenario: Ortsfilter zurücksetzen
+
+- **GIVEN** eine Ortschaft und ein weiterer Ansichtsfilter sind ausgewählt
+- **WHEN** die Benutzerin «Alle Ortschaften» auswählt
+- **THEN** richtet sich die sichtbare Menge wieder allein nach den übrigen Filtern
+
+### Requirement: Personenknoten lassen sich nach Geschlecht, Ortschaft oder Beruf einfärben
+
+Die Arbeitsfläche MUST eine Auswahl «Färbe nach» mit den Optionen «Geschlecht», «Ortschaft» und «Beruf» anbieten. «Geschlecht» MUST beim Start aktiv sein und die bisherige Einfärbung verwenden. In den anderen Modi MUST derselbe angegebene Wert dieselbe Farbe erhalten. Die Farbzuordnung MUST alle Kategorien der geöffneten Datei berücksichtigen und Farbton sowie Helligkeit variieren. Fehlende oder leere Werte MUST neutral dargestellt werden. Die Auswahl MUST in allen Baumansichten gelten und ausschliesslich die Darstellung der Personenknoten ändern.
+
+#### Scenario: Nach Ortschaft und Beruf einfärben
+
+- **GIVEN** mehrere sichtbare Personen teilen eine Ortschaft oder einen Beruf und mindestens eine Angabe fehlt
+- **WHEN** die Benutzerin zwischen «Geschlecht», «Ortschaft» und «Beruf» wechselt
+- **THEN** verwenden gleiche Angaben im jeweiligen Modus dieselbe Farbe und fehlende Angaben die neutrale Farbe
+- **AND** bei «Geschlecht» gelten wieder die bisherigen Knotenfarben
+
+#### Scenario: Die Farbwahl gilt in allen Baumansichten
+
+- **GIVEN** die Benutzerin hat eine Einfärbung gewählt
+- **WHEN** sie die Baumansicht wechselt
+- **THEN** bleibt die gewählte Farbzuordnung für die Personenknoten sichtbar
+
+#### Scenario: Mehrere Kategorien sind auch bei aktivem Filter unterscheidbar
+
+- **GIVEN** die geöffnete Datei enthält mehrere Ortschaften und Berufe
+- **WHEN** die Benutzerin nach Ortschaft oder Beruf einfärbt und danach eine Ortschaft filtert
+- **THEN** verwendet die Farbzuordnung unterschiedliche Farbtöne und Helligkeitsstufen
+- **AND** jeder weiterhin sichtbare Knoten behält seine zugewiesene Farbe
+
+### Requirement: Personen ohne genau zwei Eltern lassen sich hervorheben
+
+Die Arbeitsfläche MUST einen anfangs ausgeschalteten Schalter «Personen ohne genau zwei Eltern hervorheben» anbieten. Beim Einschalten MUST sie sichtbare Personenknoten mit 0, 1 oder mehr als 2 eindeutigen Eltern mit einem dickeren Rahmen hervorheben. Die Elternzahl MUST im gesamten geöffneten Stammbaum ermittelt werden. Explizite und geschlussfolgerte Eltern-Kind-Beziehungen zählen mit. Der Schalter MUST ausschliesslich die Darstellung beeinflussen.
+
+#### Scenario: Elternzahlen von null bis drei unterscheiden
+
+- **GIVEN** sichtbare Personen haben 0, 1, 2 oder 3 Eltern, darunter eine Person mit genau zwei Eltern dank automatischer Ableitung
+- **WHEN** die Benutzerin die Markierung einschaltet
+- **THEN** erscheinen die Personen mit 0, 1 oder 3 Eltern mit dickem Rahmen und die Person mit genau zwei Eltern mit dem üblichen Rahmen
+- **AND** die Elternmarkierung verschwindet beim Ausschalten
+
+#### Scenario: Ausgeblendete Eltern zählen weiter
+
+- **GIVEN** die Markierung ist eingeschaltet und ein sichtbarer Knoten hat zwei Eltern im Stammbaum
+- **WHEN** ein Ortsfilter die Eltern ausblendet
+- **THEN** behält der sichtbare Knoten seinen üblichen Rahmen
+
+### Requirement: Zur ausgewählten Person passende Kategorien werden hervorgehoben
+
+Wenn eine Person ausgewählt ist und die Färbung «Ortschaft» oder «Beruf» aktiv ist, MUST die Arbeitsfläche andere sichtbare Personenknoten mit derselben ausgefüllten Angabe hervorheben. Die Markierung MUST der Auswahl und dem Farbmodus folgen und sich mit der Elternmarkierung kombinieren lassen.
+
+#### Scenario: Auswahl nach Ort und Beruf vergleichen
+
+- **GIVEN** passende Personen teilen den Ort oder den Beruf einer ausgewählten Person
+- **WHEN** die Benutzerin die Färbung von «Ortschaft» auf «Beruf» und danach auf «Geschlecht» stellt
+- **THEN** sind zuerst die Personen mit gleichem Ort und dann die Personen mit gleichem Beruf hervorgehoben
+- **AND** bei «Geschlecht» oder nach Aufheben der Auswahl entfällt der Rahmenakzent
+
+### Requirement: Zusammenhängende Komponenten lassen sich einzeln anzeigen
+
+Die Arbeitsfläche MUST eine Auswahl «Komponente» mit der Voreinstellung «Alle Komponenten» anbieten. Jede Person gehört zu einer Komponente des vollständigen Dokuments. Eltern-Kind- und Ehebeziehungen verbinden ihre Endpunkte in beiden Richtungen, unabhängig vom Status. Eine Person ohne Beziehung bildet eine eigene Komponente. Die Auswahl MUST jede Komponente mit dem Namen einer enthaltenen Person und der Personenzahl anbieten. Ist Stefan Weber vorhanden, MUST seine Komponente zuerst unter den einzelnen Komponenten angezeigt und nach ihm benannt werden. Weitere Komponenten MUST absteigend nach Personenzahl und bei Gleichstand in Dokumentreihenfolge erscheinen.
+
+#### Scenario: Komponenten anhand aller Beziehungskanten anzeigen
+
+- **GIVEN** ein Dokument enthält getrennte Gruppen, eine Einzelperson sowie Eltern-Kind- und Ehebeziehungen mit unterschiedlichem Beziehungsstatus
+- **WHEN** die Benutzerin die Komponentenauswahl öffnet
+- **THEN** sind die Gruppen und die Einzelperson als eigene Einträge mit Personenzahl sichtbar
+- **AND** ist die Komponente von Stefan Weber der erste einzelne Eintrag
+
+#### Scenario: Zwischen Komponenten wechseln
+
+- **GIVEN** «Alle Komponenten» ist ausgewählt
+- **WHEN** die Benutzerin «Nächste Komponente» und danach «Vorherige Komponente» auslöst
+- **THEN** zeigt die Arbeitsfläche zuerst die erste Komponente und danach wieder alle Personen
+- **AND** am Anfang und Ende sind die jeweiligen Navigationsaktionen deaktiviert
+
+#### Scenario: Komponente mit Ortsfilter kombinieren
+
+- **GIVEN** eine Komponente enthält Personen aus mehreren Ortschaften und eine andere Komponente enthält ebenfalls Personen aus derselben Ortschaft
+- **WHEN** die Benutzerin eine Komponente und die gemeinsame Ortschaft auswählt
+- **THEN** zeigt die Arbeitsfläche die Schnittmenge beider Filter
+- **AND** Suche und Export verwenden die sichtbare Ansicht
 
 ### Requirement: Ansichtsfilter veraendern nicht die Grunddaten
 
@@ -155,7 +266,7 @@ Bei gleicher Priorität MUSS die Reihenfolge stabil aus der Reihenfolge der Pers
 
 Ein Klick auf eine der beiden Personen MUSS diese Person auswählen und den zugehörigen Knoten im aktuellen Graphen fokussieren. Die Navigation MUSS in der bearbeitbaren Übersicht und in der Federungsansicht funktionieren. Wenn eine aktive lokale Ansicht, die Blutsverwandtschaftsansicht oder der Leaf-Filter die Zielperson ausblenden würde, MUSS die Anwendung diese widersprechenden Ansichtsfilter vor der Auswahl zurücksetzen oder so anpassen, dass die Zielperson sichtbar wird. Die Navigation MUSS den Stammbaum nicht verändern.
 
-Der Bereich „Duplikate“ MUSS über einen zugänglichen Toggle im eigenen Header ein- und ausgeblendet werden können. Er MUSS standardmäßig geöffnet sein; beim Ausblenden MUSS der Inhalt verborgen bleiben, während Header, Titel und Toggle zum Wiedereinblenden sichtbar bleiben. Der Sichtbarkeitszustand DARF weder das Familiendokument, den Dirty-State noch den YAML-Export verändern.
+Der Bereich „Duplikate“ MUSS über einen zugänglichen Toggle im eigenen Header ein- und ausgeblendet werden können. Er MUSS beim Laden eines Dokuments geschlossen sein. Die Suche MUSS erst beim Öffnen des Bereichs ausgeführt werden; beim Ausblenden MUSS der Inhalt verborgen bleiben, während Header, Titel und Toggle zum Wiedereinblenden sichtbar bleiben. Der Sichtbarkeitszustand DARF weder das Familiendokument, den Dirty-State noch den YAML-Export verändern.
 
 Personenkarten MÜSSEN ihre bestehende Größe, Farbgebung, Statusmarkierungen und fachlich notwendigen Handles behalten. Der Vorname MUSS in einer eigenen sichtbaren Zeile und der Nachname darunter dargestellt werden. Das Geschlechtskürzel sowie die ausgeschriebene Geschlechtsbezeichnung „Mann“ oder „Frau“ DÜRFEN nicht mehr in der Karte erscheinen; die bestehende geschlechtsspezifische Farbgebung bleibt die visuelle Unterscheidung.
 
@@ -273,13 +384,20 @@ Personenkarten MÜSSEN ihre bestehende Größe, Farbgebung, Statusmarkierungen u
 
 ### Requirement: Eine direkte Vorfahrenansicht kann gefiltert werden
 
-Das System MUST neben der bestehenden Blutsverwandtschaftsansicht eine Ansicht „Direkte Vorfahren“ anbieten. Wenn eine Person als Anker ausgewaehlt ist, MUSS die Ansicht den Anker, alle direkten Vorfahren ueber beliebig viele Generationen und alle Partner dieser direkten Vorfahren enthalten. Partner MUESSEN ueber Ehebeziehungen in beide Richtungen ermittelt werden. Andere Kinder oder Geschwister der direkten Vorfahren sowie die Familienlinien ihrer Partner MUESSEN ausgeschlossen bleiben, sofern sie nicht durch eine andere Einschlussregel sichtbar werden.
+Das System MUST neben der bestehenden Blutsverwandtschaftsansicht eine Ansicht „Direkte Vorfahren“ anbieten. Wenn eine Person als Anker ausgewaehlt ist, MUSS die Ansicht den Anker und alle über aufwärts gerichtete Eltern-Kind-Beziehungen erreichbaren Vorfahren enthalten. Explizite und geschlussfolgerte Eltern-Kind-Beziehungen MUESSEN über beliebig viele Generationen berücksichtigt werden. Eine Ehebeziehung allein DARF keine Person in diese Ansicht aufnehmen. Geschwister und weitere Kinder von Vorfahren MUESSEN ausgeschlossen bleiben, sofern sie nicht selbst entlang einer Eltern-Kind-Linie erreichbar sind.
 
 #### Scenario: Direkte Vorfahren und ihre Partner bleiben sichtbar
 
-- **GIVEN** der Anker hat Eltern, Grosseltern und ein Elternteil hat einen Partner
+- **GIVEN** ein Ehepaar ist über zwei Eltern-Kind-Beziehungen mit dem Anker verbunden
 - **WHEN** die Ansicht „Direkte Vorfahren“ aktiviert wird
-- **THEN** werden der Anker, die Eltern, die Grosseltern und der Partner des Elternteils angezeigt
+- **THEN** bleiben beide Elternteile sichtbar
+
+#### Scenario: Reine Ehepartner eines Vorfahren bleiben ausgeblendet
+
+- **GIVEN** der Anker hat erfasste Eltern und Grosseltern und ein Elternteil hat einen weiteren Ehepartner
+- **WHEN** die Ansicht „Direkte Vorfahren“ aktiviert wird
+- **THEN** werden Anker, Eltern und Grosseltern angezeigt
+- **AND** der weitere Ehepartner bleibt ausgeblendet, sofern ihn keine Eltern-Kind-Linie mit dem Anker verbindet
 
 #### Scenario: Seitenlinien der Vorfahren bleiben ausgeschlossen
 
@@ -291,11 +409,17 @@ Das System MUST neben der bestehenden Blutsverwandtschaftsansicht eine Ansicht �
 
 - **GIVEN** der Anker hat eine direkte Vorfahrenlinie ueber mehr als zehn Generationen
 - **WHEN** die Ansicht „Direkte Vorfahren“ aktiviert wird
-- **THEN** bleiben alle erreichbaren direkten Vorfahren und ihre Partner sichtbar
+- **THEN** bleiben alle erreichbaren direkten Vorfahren sichtbar
+
+#### Scenario: Ein geschlussfolgerter Elternteil zählt als Vorfahr
+
+- **GIVEN** ein Elternteil ist über eine geschlussfolgerte Eltern-Kind-Beziehung mit dem Anker verbunden
+- **WHEN** die Ansicht „Direkte Vorfahren“ aktiviert wird
+- **THEN** bleibt dieser Elternteil sichtbar
 
 ### Requirement: Eine erweiterte direkte Vorfahrenansicht kann gefiltert werden
 
-Das System MUST eine Ansicht „Erweiterte direkte Vorfahren“ anbieten. Sie MUSS die gesamte direkte Vorfahrenansicht sowie alle Geschwister jedes direkten Vorfahren und deren Partner enthalten. Kinder der Geschwister direkter Vorfahren und alle ausschliesslich ueber diese Kinder erreichbaren Nachkommen MUESSEN ausgeschlossen bleiben. Ein Partner darf nur als einzelne eingeschlossene Person hinzukommen; seine eigene Familienlinie darf nicht rekursiv erweitert werden.
+Das System MUST eine Ansicht „Erweiterte direkte Vorfahren“ anbieten. Sie MUSS die gesamte direkte Vorfahrenansicht sowie alle Geschwister jedes direkten Vorfahren und deren Partner enthalten. Eine Ehe mit einem direkten Vorfahren allein DARF keine Person in diese Ansicht aufnehmen. Kinder der Geschwister direkter Vorfahren und alle ausschliesslich ueber diese Kinder erreichbaren Nachkommen MUESSEN ausgeschlossen bleiben. Ein Partner darf nur als einzelne eingeschlossene Person hinzukommen; seine eigene Familienlinie darf nicht rekursiv erweitert werden.
 
 #### Scenario: Geschwister direkter Vorfahren und ihre Partner bleiben sichtbar
 
@@ -386,13 +510,14 @@ Das System MUST die Aktionen „Alle Personen“, „Nur Blutsverwandte“, „D
 
 ### Requirement: Kombinierte direkte Vor- und Nachfahrenfilter
 
-Das System MUST einen Filter „Direkte Vor und Nachfahren“ anbieten. Er MUSS die Vereinigung der bestehenden Filter „Direkte Vorfahren“ und „Nachkommen“ mit demselben Anker bilden: Alle direkten Vorfahren des Ankers samt den im direkten Vorfahrenfilter eingeschlossenen Partnern sowie alle direkten Nachkommen des Ankers und deren direkte Partner werden angezeigt. Der direkte Partner des Ankers MUSS ebenfalls angezeigt werden. Familienlinien, die ausschliesslich über einen dieser Nachkommenpartner oder den Ankerpartner erreichbar sind, MUESSEN in diesem direkten kombinierten Filter ausgeschlossen bleiben, sofern sie nicht durch eine andere aktive Filterregel sichtbar werden. Die resultierende sichtbare Teilmenge MUSS automatisch mit dem bestehenden Layoutalgorithmus angeordnet werden; ein eigener Sanduhr-Layoutmodus ist nicht erforderlich.
+Das System MUST einen Filter „Direkte Vor und Nachfahren“ anbieten. Er MUSS die Vereinigung der bestehenden Filter „Direkte Vorfahren“ und „Nachkommen“ mit demselben Anker bilden: Alle direkten Vorfahren des Ankers sowie alle direkten Nachkommen des Ankers und deren direkte Partner werden angezeigt. Der direkte Partner des Ankers MUSS ebenfalls angezeigt werden. Familienlinien, die ausschliesslich über einen dieser Nachkommenpartner oder den Ankerpartner erreichbar sind, MUESSEN in diesem direkten kombinierten Filter ausgeschlossen bleiben, sofern sie nicht durch eine andere aktive Filterregel sichtbar werden. Die resultierende sichtbare Teilmenge MUSS automatisch mit dem bestehenden Layoutalgorithmus angeordnet werden; ein eigener Sanduhr-Layoutmodus ist nicht erforderlich.
 
 #### Scenario: Direkte Vor- und Nachfahren zeigen beide Richtungen entlang direkter Linien
 
-- **GIVEN** ein Anker hat Eltern, Grosseltern, Kinder und Enkel sowie einen Partner eines direkten Vorfahren
+- **GIVEN** ein Anker hat Eltern, Grosseltern, Kinder und Enkel sowie einen Ehepartner, der nur über die Ehe mit einem direkten Vorfahren verbunden ist
 - **WHEN** der Filter „Direkte Vor und Nachfahren“ angewendet wird
-- **THEN** werden der Anker, sein direkter Partner, alle direkten Vorfahren, deren eingeschlossene Partner, alle direkten Nachkommen, deren direkte Partner und die Beziehungen zwischen sichtbaren Personen angezeigt
+- **THEN** werden der Anker, sein direkter Partner, alle direkten Vorfahren, alle direkten Nachkommen, deren direkte Partner und die Beziehungen zwischen sichtbaren Personen angezeigt
+- **AND** der nur über die Ehe mit einem Vorfahren verbundene Partner bleibt ausgeblendet
 - **AND** die sichtbare Teilmenge wird mit dem bestehenden Layoutalgorithmus angeordnet
 
 #### Scenario: Direkte Nachkommenpartner bleiben im einfachen kombinierten Filter verborgen
@@ -404,7 +529,7 @@ Das System MUST einen Filter „Direkte Vor und Nachfahren“ anbieten. Er MUSS 
 
 ### Requirement: Erweiterter kombinierter Vor- und Nachfahrenfilter
 
-Das System MUST einen Filter „Erweiterte direkte Vor und Nachfahren“ anbieten. Er MUSS die Vereinigung der bestehenden Filter „Erweiterte direkte Vorfahren“ und „Erweiterte Nachkommen“ mit demselben Anker bilden. Oberhalb des Ankers MUESSEN dadurch Geschwister direkter Vorfahren und deren Partner eingeschlossen werden. Unterhalb des Ankers MUESSEN Partner von Nachkommen sowie deren gemeinsame Kinder eingeschlossen werden. Der Filter DARF keiner Partnerkette folgen: Eltern, Kinder oder weitere Familienlinien eines nur als Partner eingeschlossenen Menschen MUESSEN ausgeschlossen bleiben, sofern sie nicht durch eine ausdrücklich beschriebene Einschlussregel erreicht werden. Die resultierende sichtbare Teilmenge MUSS automatisch mit dem bestehenden Layoutalgorithmus angeordnet werden; ein eigener Sanduhr-Layoutmodus ist nicht erforderlich.
+Das System MUST einen Filter „Erweiterte direkte Vor und Nachfahren“ anbieten. Er MUSS die Vereinigung der bestehenden Filter „Erweiterte direkte Vorfahren“ und „Erweiterte Nachkommen“ mit demselben Anker bilden. Oberhalb des Ankers MUESSEN dadurch Geschwister direkter Vorfahren und deren Partner eingeschlossen werden. Eine Ehe mit einem direkten Vorfahren allein DARF keine Person in diese Ansicht aufnehmen. Unterhalb des Ankers MUESSEN Partner von Nachkommen sowie deren gemeinsame Kinder eingeschlossen werden. Der Filter DARF keiner Partnerkette folgen: Eltern, Kinder oder weitere Familienlinien eines nur als Partner eingeschlossenen Menschen MUESSEN ausgeschlossen bleiben, sofern sie nicht durch eine ausdrücklich beschriebene Einschlussregel erreicht werden. Die resultierende sichtbare Teilmenge MUSS automatisch mit dem bestehenden Layoutalgorithmus angeordnet werden; ein eigener Sanduhr-Layoutmodus ist nicht erforderlich.
 
 #### Scenario: Der erweiterte kombinierte Filter zeigt beide Seiten
 
@@ -473,3 +598,33 @@ Das System MUST eine Ansicht „Erweiterte Nachkommen“ anbieten. Sie MUSS den 
 - **WHEN** die Ansicht „Erweiterte Nachkommen“ aktiviert wird
 - **THEN** wird das Kind des eingeschlossenen Partners angezeigt
 - **AND** die weitere Person, ihre Eltern und der Partner des Kindes werden nicht allein deshalb angezeigt
+
+### Requirement: Vollständigkeit direkter Vorfahren anzeigen
+
+Die Ansicht «Direkte Vorfahren» SHALL für den Filteranker je Generation einen geteilten Balken anzeigen. Explizite und implizite Eltern-Kind-Beziehungen aus dem Dokument belegen Plätze. Jeder Platz teilt sich in der nächsten Zeile in zwei Elternplätze. Die Übersicht MUST belegte Plätze und unterschiedliche Personen separat zählen. Die erste Generation ohne belegten Platz SHALL die letzte Zeile sein.
+
+#### Scenario: Elternteil fehlt
+
+- **WHEN** ein Elternteil des Filterankers fehlt
+- **THEN** bleiben sein Platz und die beiden Grosselternplätze in derselben Hälfte leer
+
+#### Scenario: Person belegt mehrere Plätze
+
+- **WHEN** dieselbe Person über mehrere Abstammungswege erreichbar ist
+- **THEN** belegt sie alle zugehörigen Plätze in der Generation des jeweiligen Wegs
+- **AND** zählt pro Generation einmal zu den unterschiedlichen Personen
+
+### Requirement: Personen aus der Vorfahren-Vollständigkeit fokussieren
+
+Jedes belegte Segment in der Vorfahren-Vollständigkeit SHALL als zugänglicher Button die dargestellte Person benennen. Beim Aktivieren SHALL die Person im Stammbaum ausgewählt und ihr Knoten fokussiert werden, während der aktive Vorfahrenfilter bestehen bleibt. Freie Plätze SHALL keine Aktion auslösen.
+
+#### Scenario: Bekannte Person wird aus dem Vorfahrenbalken geöffnet
+
+- **WHEN** der Benutzer ein belegtes Personensegment auswählt
+- **THEN** wird die dargestellte Person ausgewählt und ihr Knoten fokussiert
+- **AND** die direkte Vorfahrenansicht bleibt aktiv
+
+#### Scenario: Vorfahrenplatz ist leer
+
+- **WHEN** der Benutzer einen nicht belegten Platz sieht
+- **THEN** ist für diesen Platz keine Navigation verfügbar

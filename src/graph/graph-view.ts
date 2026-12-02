@@ -25,6 +25,8 @@ export interface GraphViewOptions {
   distance?: number | null
   bloodlineMode?: BloodlineMode | null
   hideLeaves?: boolean
+  originPlace?: string
+  componentPersonIds?: readonly string[]
   unfilteredPersonIds?: readonly string[]
 }
 
@@ -48,6 +50,32 @@ const adjacencyFor = (
   })
 
   return adjacency
+}
+
+export const findConnectedComponents = (document: FamilyTreeDocument, preferredPersonId?: string) => {
+  const adjacency = adjacencyFor(document)
+  const unvisited = new Set(adjacency.keys())
+  const preferredPerson = document.persons.find(({ id }) => id === preferredPersonId)
+  const representatives = preferredPerson ? [preferredPerson, ...document.persons] : document.persons
+  const components: { representative: Person; personIds: string[] }[] = []
+
+  for (const representative of representatives) {
+    if (!unvisited.delete(representative.id)) continue
+
+    const personIds = [representative.id]
+    for (const currentId of personIds) {
+      for (const neighbourId of adjacency.get(currentId) ?? []) {
+        if (unvisited.delete(neighbourId)) personIds.push(neighbourId)
+      }
+    }
+    components.push({ representative, personIds })
+  }
+
+  return components.sort((first, second) =>
+    Number(second.representative.id === preferredPersonId) -
+      Number(first.representative.id === preferredPersonId) ||
+    second.personIds.length - first.personIds.length,
+  )
 }
 
 const idsWithinDistance = (
@@ -113,6 +141,61 @@ const familyIndexesFor = (document: FamilyTreeDocument): FamilyIndexes => {
   })
 
   return { parentsByChild, childrenByParent, partnersByPerson }
+}
+
+export const findPersonIdsWithoutExactlyTwoParents = (document: FamilyTreeDocument) => {
+  const { parentsByChild } = familyIndexesFor(document)
+  const personIds = new Set<string>()
+  for (const [personId, parents] of parentsByChild) {
+    if (parents.size !== 2) personIds.add(personId)
+  }
+  return personIds
+}
+
+const parentPositionsFor = ([first, second]: Person[]): [Person | undefined, Person | undefined] => {
+  if (first?.gender === 'woman' && second?.gender !== 'woman') return [second, first]
+  if (second?.gender === 'man' && first?.gender !== 'man') return [second, first]
+  return [first, second]
+}
+
+export const getAncestorCompleteness = (document: FamilyTreeDocument, anchorId: string) => {
+  const people = new Map(document.persons.map((person) => [person.id, person]))
+  const anchor = people.get(anchorId)
+  if (!anchor) return null
+
+  const { parentsByChild } = familyIndexesFor(document)
+  const rows: { capacity: bigint; slots: { person: Person; start: number; width: number }[] }[] = []
+  let frontier = [{ person: anchor, start: 0, path: [anchor.id] }]
+  let width = 100
+  let capacity = 1n
+  let hasAmbiguousParents = false
+  let hasCycle = false
+
+  while (frontier.length > 0) {
+    width /= 2
+    capacity *= 2n
+    const next: typeof frontier = []
+    for (const { person, start, path } of frontier) {
+      const parentIds = [...(parentsByChild.get(person.id) ?? [])].sort()
+      if (parentIds.length > 2) {
+        hasAmbiguousParents = true
+        continue
+      }
+      const parents = parentPositionsFor(parentIds.map((id) => people.get(id)!))
+      parents.forEach((parent, index) => {
+        if (!parent) return
+        if (path.includes(parent.id)) {
+          hasCycle = true
+          return
+        }
+        next.push({ person: parent, start: start + index * width, path: [...path, parent.id] })
+      })
+    }
+    rows.push({ capacity, slots: next.map(({ person, start }) => ({ person, start, width })) })
+    frontier = next
+  }
+
+  return { anchor, rows, hasAmbiguousParents, hasCycle }
 }
 
 const ancestorIdsFor = (
@@ -227,32 +310,24 @@ const directAncestorIds = (
   extended: boolean,
 ) => {
   const ancestors = ancestorIdsFor(anchorPersonId, indexes.parentsByChild)
-  const directAncestors = new Set(ancestors)
-  directAncestors.delete(anchorPersonId)
+  if (!extended) return ancestors
 
   const included = new Set(ancestors)
-  const siblings = new Set<string>()
-
-  if (extended) {
-    directAncestors.forEach((ancestorId) => {
-      for (const parentId of indexes.parentsByChild.get(ancestorId) ?? []) {
-        for (const siblingId of indexes.childrenByParent.get(parentId) ?? []) {
-          if (siblingId !== ancestorId) siblings.add(siblingId)
-        }
+  const ancestorSiblingIds = new Set<string>()
+  for (const ancestorId of ancestors) {
+    if (ancestorId === anchorPersonId) continue
+    for (const parentId of indexes.parentsByChild.get(ancestorId) ?? []) {
+      for (const siblingId of indexes.childrenByParent.get(parentId) ?? []) {
+        if (siblingId !== ancestorId) ancestorSiblingIds.add(siblingId)
       }
-    })
-    siblings.forEach((siblingId) => included.add(siblingId))
+    }
   }
-
-  const partnerSources = new Set(directAncestors)
-  if (extended) {
-    siblings.forEach((siblingId) => partnerSources.add(siblingId))
-  }
-  partnerSources.forEach((personId) => {
-    for (const partnerId of indexes.partnersByPerson.get(personId) ?? []) {
+  for (const siblingId of ancestorSiblingIds) {
+    included.add(siblingId)
+    for (const partnerId of indexes.partnersByPerson.get(siblingId) ?? []) {
       included.add(partnerId)
     }
-  })
+  }
 
   return included
 }
@@ -339,6 +414,18 @@ export const filterFamilyTreeDocument = (
         .map((relationship) => relationship.fromId),
     )
     intersectIds(visiblePersonIds, parentIds)
+  }
+
+  if (options.originPlace) {
+    for (const person of document.persons) {
+      if (person.originPlace?.trim() !== options.originPlace) {
+        visiblePersonIds.delete(person.id)
+      }
+    }
+  }
+
+  if (options.componentPersonIds) {
+    intersectIds(visiblePersonIds, new Set(options.componentPersonIds))
   }
 
   for (const personId of options.unfilteredPersonIds ?? []) {
@@ -492,7 +579,11 @@ export const findPersonSearchMatches = (
 
   return document.persons
     .map((person, index) => ({ person, index }))
-    .filter(({ person }) => personName(person).toLocaleLowerCase('de-DE').includes(normalizedQuery))
+    .filter(({ person }) =>
+      [personName(person), person.originPlace, person.occupation].some((field) =>
+        field?.toLocaleLowerCase('de-DE').includes(normalizedQuery),
+      ),
+    )
     .sort(({ person: firstPerson, index: firstIndex }, { person: secondPerson, index: secondIndex }) => {
       const firstDate = parsePartialDate(firstPerson.birthYear)
       const secondDate = parsePartialDate(secondPerson.birthYear)

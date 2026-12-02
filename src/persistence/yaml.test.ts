@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseFamilyTreeYaml, serializeFamilyTreeYaml } from './yaml'
+import { updatePerson } from '../domain/person'
 import type { FamilyTreeDocument } from '../domain/types'
 
 const documentFixture: FamilyTreeDocument = {
@@ -79,6 +80,38 @@ const documentFixture: FamilyTreeDocument = {
 }
 
 describe('family tree YAML persistence', () => {
+  it('keeps a person’s origin and occupation through import, editing, and export', () => {
+    const imported = parseFamilyTreeYaml(`
+schemaVersion: 1
+persons:
+  - id: person-1
+    firstName: Johann
+    lastName: Weber
+    originPlace: Siblingen
+    occupation: Landwirt
+  - id: person-2
+    firstName: Anna
+    lastName: Keller
+    originPlace: null
+relationships: []
+`)
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) throw new Error(imported.error.message)
+
+    const updated = updatePerson(imported.value, 'person-1', { comment: 'Familienregister' })
+    if (!updated.ok) throw new Error(updated.error.message)
+
+    expect(parseFamilyTreeYaml(serializeFamilyTreeYaml(updated.value))).toMatchObject({
+      ok: true,
+      value: {
+        persons: [
+          { id: 'person-1', originPlace: 'Siblingen', occupation: 'Landwirt', comment: 'Familienregister' },
+          { id: 'person-2', originPlace: null },
+        ],
+      },
+    })
+  })
+
   it('round-trips the complete document including positions and relationship metadata', () => {
     const yaml = serializeFamilyTreeYaml(documentFixture)
     const result = parseFamilyTreeYaml(yaml)

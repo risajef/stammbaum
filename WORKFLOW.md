@@ -26,6 +26,7 @@ Use the project-local `openspec/` directory as the durable record of intent. For
 3. Review the proposal, scenarios, design, and tasks with the user.
 4. Keep those artifacts current when implementation changes the understanding.
 5. Apply the work, verify it, and archive it with `/opsx:archive`.
+6. Commit each completed OpenSpec change in its own Git commit before starting the next change. Include the change artifacts, implementation, tests, and related documentation. Review the staged diff before committing and verify the working tree afterward. If changes accumulated before this rule was added, group that backlog in a cleanup commit and list the included change names in its message.
 
 The exact command spelling depends on the agent. Use the generated OpenSpec instructions rather than guessing. Never treat a chat message as the only record of a behavior change.
 
@@ -61,4 +62,6 @@ Before calling work complete:
 - Focused tests and the relevant full test suite pass.
 - Failure paths, validation, and security-sensitive inputs were considered.
 - The diff contains no unrelated cleanup or generated noise.
+- Every completed OpenSpec change is archived and committed.
+- The working tree is clean after the commit.
 - The final response names what changed, what was tested, and any remaining risk.

@@ -16,8 +16,8 @@ dist/
 build/
 
 .vscode/*.log
-
 *.tsbuildinfo
 test-results/
 playwright-report/
 dist-production/
+tree.yaml

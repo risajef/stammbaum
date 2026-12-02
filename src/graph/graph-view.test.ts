@@ -4,7 +4,9 @@ import type { FamilyTreeDocument, Gender, Person, Relationship } from '../domain
 import {
   filterFamilyTreeDocument,
   findDuplicatePersonPairs,
+  findPersonIdsWithoutExactlyTwoParents,
   findPersonSearchMatches,
+  getAncestorCompleteness,
 } from './graph-view'
 import { projectFamilyTree } from './graph-projection'
 
@@ -61,6 +63,7 @@ const ancestorDocument: FamilyTreeDocument = {
   persons: [
     person('anchor', '1900'),
     person('parent', '1870', 'woman'),
+    person('inferred-parent', '1868', 'man'),
     person('grandparent', '1840'),
     person('other-grandparent', '1842'),
     person('parent-partner', '1871', 'man'),
@@ -77,12 +80,19 @@ const ancestorDocument: FamilyTreeDocument = {
   ],
   relationships: [
     relationship('parent-anchor', 'parent-child', 'parent', 'anchor'),
+    {
+      ...relationship('inferred-parent-anchor', 'parent-child', 'inferred-parent', 'anchor'),
+      status: 'inferred',
+      origin: 'automatic-inference',
+      inferredFrom: { rule: 'spouse-parent', sourceRelationshipId: 'parent-anchor' },
+    },
     relationship('grandparent-parent', 'parent-child', 'grandparent', 'parent'),
     relationship('other-grandparent-parent', 'parent-child', 'other-grandparent', 'parent'),
     relationship('grandparent-full-sibling', 'parent-child', 'grandparent', 'full-sibling'),
     relationship('other-grandparent-full-sibling', 'parent-child', 'other-grandparent', 'full-sibling'),
     relationship('other-grandparent-half-sibling', 'parent-child', 'other-grandparent', 'half-sibling'),
     relationship('parent-partner-link', 'marriage', 'parent', 'parent-partner'),
+    relationship('parent-inferred-parent-link', 'marriage', 'parent', 'inferred-parent'),
     relationship('grandparent-partner-link', 'marriage', 'grandparent', 'grandparent-partner'),
     relationship('other-grandparent-partner-link', 'marriage', 'other-grandparent', 'other-grandparent-partner'),
     relationship('sibling-partner-link', 'marriage', 'full-sibling', 'sibling-partner'),
@@ -439,7 +449,7 @@ describe('family tree view projection', () => {
     ])
   })
 
-  it('shows direct ancestors and their partners without side lines', () => {
+  it('shows direct ancestors including inferred parents and excludes spouse-only connections', () => {
     const directAncestors = filterFamilyTreeDocument(ancestorDocument, {
       anchorPersonId: 'anchor',
       bloodlineMode: 'direct-ancestors',
@@ -448,11 +458,9 @@ describe('family tree view projection', () => {
     expect(directAncestors.persons.map(({ id }) => id)).toEqual([
       'anchor',
       'parent',
+      'inferred-parent',
       'grandparent',
       'other-grandparent',
-      'parent-partner',
-      'grandparent-partner',
-      'other-grandparent-partner',
     ])
     expect(directAncestors.persons.map(({ id }) => id)).not.toEqual(
       expect.arrayContaining(['full-sibling', 'half-sibling', 'anchor-partner']),
@@ -468,11 +476,9 @@ describe('family tree view projection', () => {
     expect(extendedAncestors.persons.map(({ id }) => id)).toEqual([
       'anchor',
       'parent',
+      'inferred-parent',
       'grandparent',
       'other-grandparent',
-      'parent-partner',
-      'grandparent-partner',
-      'other-grandparent-partner',
       'full-sibling',
       'half-sibling',
       'sibling-partner',
@@ -491,7 +497,7 @@ describe('family tree view projection', () => {
       extendedAncestors.persons.some(({ id }) => id === toId))).toBe(true)
   })
 
-  it('combines direct ancestors and descendants with direct partners only', () => {
+  it('combines direct ancestors with descendants and their direct partners', () => {
     const combined = filterFamilyTreeDocument(combinedDocument, {
       anchorPersonId: 'anchor',
       bloodlineMode: 'direct-ancestors-and-descendants',
@@ -500,11 +506,9 @@ describe('family tree view projection', () => {
     expect(combined.persons.map(({ id }) => id)).toEqual([
       'anchor',
       'parent',
+      'inferred-parent',
       'grandparent',
       'other-grandparent',
-      'parent-partner',
-      'grandparent-partner',
-      'other-grandparent-partner',
       'anchor-partner',
       'child',
       'grandchild',
@@ -524,11 +528,9 @@ describe('family tree view projection', () => {
     expect(combined.persons.map(({ id }) => id)).toEqual([
       'anchor',
       'parent',
+      'inferred-parent',
       'grandparent',
       'other-grandparent',
-      'parent-partner',
-      'grandparent-partner',
-      'other-grandparent-partner',
       'full-sibling',
       'half-sibling',
       'sibling-partner',
@@ -553,11 +555,9 @@ describe('family tree view projection', () => {
     expect(projection.nodes.map(({ id }) => id)).toEqual([
       'anchor',
       'parent',
+      'inferred-parent',
       'grandparent',
       'other-grandparent',
-      'parent-partner',
-      'grandparent-partner',
-      'other-grandparent-partner',
       'anchor-partner',
       'child',
       'grandchild',
@@ -624,6 +624,20 @@ describe('family tree view projection', () => {
   })
 })
 
+it('detects a person with more than two parents in a raw graph', () => {
+  const document: FamilyTreeDocument = {
+    schemaVersion: 1,
+    persons: [person('mother'), person('father'), person('other'), person('child')],
+    relationships: [
+      relationship('mother-child', 'parent-child', 'mother', 'child'),
+      relationship('father-child', 'parent-child', 'father', 'child'),
+      relationship('other-child', 'parent-child', 'other', 'child'),
+    ],
+  }
+
+  expect(findPersonIdsWithoutExactlyTwoParents(document)).toContain('child')
+})
+
 it('rejects a long repeated-token mismatch without enumerating permutations', () => {
   const document: FamilyTreeDocument = {
     schemaVersion: 1,
@@ -634,4 +648,44 @@ it('rejects a long repeated-token mismatch without enumerating permutations', ()
     relationships: [],
   }
   expect(findDuplicatePersonPairs(document, new Map())).toEqual([])
+})
+
+describe('ancestor completeness', () => {
+  it('keeps repeated people in every position and generation along their paths', () => {
+    const result = getAncestorCompleteness({
+      schemaVersion: 1,
+      persons: [person('child'), person('father', null, 'man'), person('mother', null, 'woman'),
+        person('grandmother', null, 'woman')],
+      relationships: [
+        relationship('father-child', 'parent-child', 'father', 'child'),
+        { ...relationship('mother-child', 'parent-child', 'mother', 'child'), status: 'inferred' },
+        relationship('father-mother', 'parent-child', 'father', 'mother'),
+        relationship('grandmother-father', 'parent-child', 'grandmother', 'father'),
+        relationship('grandmother-mother', 'parent-child', 'grandmother', 'mother'),
+      ],
+    }, 'child')
+
+    expect(result?.rows.map(({ capacity, slots }) => [
+      capacity, slots.map(({ person, start }) => [person.id, start]),
+    ])).toEqual([
+      [2n, [['father', 0], ['mother', 50]]],
+      [4n, [['grandmother', 25], ['father', 50], ['grandmother', 75]]],
+      [8n, [['grandmother', 62.5]]],
+      [16n, []],
+    ])
+  })
+
+  it('keeps parents of a missing parent in the same empty branch', () => {
+    const result = getAncestorCompleteness({
+      schemaVersion: 1,
+      persons: [person('child'), person('mother', null, 'woman'), person('grandfather', null, 'man')],
+      relationships: [
+        relationship('mother-child', 'parent-child', 'mother', 'child'),
+        relationship('grandfather-mother', 'parent-child', 'grandfather', 'mother'),
+      ],
+    }, 'child')
+
+    expect(result?.rows.map(({ slots }) => slots.map(({ start, width }) => [start, width])))
+      .toEqual([[[50, 50]], [[50, 25]], []])
+  })
 })

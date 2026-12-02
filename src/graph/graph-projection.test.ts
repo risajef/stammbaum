@@ -1105,6 +1105,25 @@ describe('family tree graph projection', () => {
     expect(undatedFirst).toBeLessThan(undatedSecond)
   })
 
+  it('lays out matching people automatically while the origin place filter is active', () => {
+    const person = { ...layoutPerson('match', '1900'), originPlace: 'Siblingen' }
+    const document: FamilyTreeDocument = {
+      schemaVersion: 1,
+      persons: [layoutPerson('other', null), person],
+      relationships: [],
+    }
+
+    const filtered = projectFamilyTree(
+      document,
+      undefined,
+      new Map([['match', { x: 320, y: 240 }]]),
+      { originPlace: 'Siblingen' },
+    )
+    const reduced = projectFamilyTree({ ...document, persons: [person] })
+
+    expect(filtered.nodes).toEqual(reduced.nodes)
+  })
+
   it('keeps a newly created person position override while a filter is active', () => {
     const document: FamilyTreeDocument = {
       schemaVersion: 1,

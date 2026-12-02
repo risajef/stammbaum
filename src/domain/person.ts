@@ -242,6 +242,8 @@ const mergePersonData = (
       birthYear: birthYear.value,
       deathYear: deathYear.value,
       comment: mergeComments(survivor.comment, merged.comment),
+      ...(survivor.originPlace == null && merged.originPlace != null ? { originPlace: merged.originPlace } : {}),
+      ...(survivor.occupation == null && merged.occupation != null ? { occupation: merged.occupation } : {}),
     },
   }
 }
@@ -442,7 +444,7 @@ export const updatePerson = (
   }
 
   const persons = [...document.persons]
-  persons[personIndex] = person
+  persons[personIndex] = { ...currentPerson, ...person }
 
   const result = finalizeDocument({ ...document, persons })
   if (!result.ok && result.error.code === 'invalid-marriage-span') {

@@ -12,6 +12,8 @@ persons:
     birthYear: 1900
     deathYear: null
     position: null
+    originPlace: Siblingen
+    occupation: Landwirtin
   - id: father
     firstName: Hans
     lastName: Weber
@@ -19,6 +21,8 @@ persons:
     birthYear: 1898
     deathYear: null
     position: null
+    originPlace: Schaffhausen
+    occupation: Metzger
   - id: child-a
     firstName: Lina
     lastName: Weber
@@ -33,6 +37,7 @@ persons:
     birthYear: 1922
     deathYear: null
     position: null
+    occupation: Bäcker
   - id: spouse
     firstName: Paul
     lastName: Weber
@@ -47,6 +52,8 @@ persons:
     birthYear: 1945
     deathYear: null
     position: null
+    originPlace: Siblingen
+    occupation: Bäcker
 relationships:
   - id: marriage
     type: marriage
@@ -329,6 +336,292 @@ describe('application workbench', () => {
     expect(manMinor?.querySelector('.react-flow__handle-right')).toBeInTheDocument()
   })
 
+  it('shows imported person metadata on the node and in the inspector', async () => {
+    stubYamlOpen(collapseTreeYaml)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+
+    const mother = await screen.findByText('Anna Weber')
+    const node = mother.closest('.person-node') as HTMLElement
+    expect(within(node).getByText('Siblingen')).toBeVisible()
+    expect(within(node).queryByText('Landwirtin')).not.toBeInTheDocument()
+
+    fireEvent.click(mother)
+    const inspector = within(screen.getByRole('complementary', { name: 'Detailinspektor' }))
+    expect(inspector.getByText('Beruf')).toBeVisible()
+    expect(inspector.getByText('Landwirtin')).toBeVisible()
+
+    fireEvent.click(screen.getByText('Lina Weber'))
+    expect(inspector.queryByText('Beruf')).not.toBeInTheDocument()
+  })
+
+  it('highlights people without exactly two parents using the whole tree', async () => {
+    const persons = [
+      { id: 'parent-a', firstName: 'Anna', gender: 'woman' },
+      { id: 'parent-b', firstName: 'Bruno', gender: 'man' },
+      { id: 'parent-c', firstName: 'Clara', gender: null },
+      { id: 'one', firstName: 'Lina', gender: null },
+      { id: 'two', firstName: 'Mia', gender: null, originPlace: 'Siblingen' },
+      { id: 'three', firstName: 'Theo', gender: null },
+    ].map((person) => ({
+      ...person, lastName: 'Weber', birthYear: null, deathYear: null, position: null,
+    }))
+    const relationships = [
+      { type: 'marriage', fromId: 'parent-a', toId: 'parent-b' },
+      { type: 'parent-child', fromId: 'parent-c', toId: 'one' },
+      { type: 'parent-child', fromId: 'parent-a', toId: 'two' },
+      { type: 'parent-child', fromId: 'parent-a', toId: 'three' },
+      { type: 'parent-child', fromId: 'parent-b', toId: 'three' },
+    ].map((relationship, index) => ({
+      ...relationship, id: `relationship-${index}`, status: 'explicit', sourceUrl: null,
+    }))
+    stubYamlOpen(JSON.stringify({ schemaVersion: 1, persons, relationships }))
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await screen.findByText('Mia Weber')
+
+    const toggle = screen.getByRole('checkbox', { name: 'Personen ohne genau zwei Eltern hervorheben' })
+    const node = (name: string) => screen.getByText(name).closest('.person-node')
+    const highlighted = 'person-node--parent-count-highlight'
+    expect(toggle).not.toBeChecked()
+    expect(node('Anna Weber')).not.toHaveClass(highlighted)
+
+    fireEvent.click(toggle)
+    expect(node('Anna Weber')).toHaveClass(highlighted)
+    expect(node('Lina Weber')).toHaveClass(highlighted)
+    expect(node('Theo Weber')).not.toHaveClass(highlighted)
+    expect(node('Mia Weber')).not.toHaveClass(highlighted)
+    expect(screen.getByText('6 Personen')).toBeVisible()
+    expect(screen.queryByText('Ungespeichert')).not.toBeInTheDocument()
+
+    const place = screen.getByRole('combobox', { name: 'Ortschaft' })
+    fireEvent.change(place, { target: { value: 'Siblingen' } })
+    expect(screen.queryByText('Anna Weber')).not.toBeInTheDocument()
+    expect(node('Mia Weber')).not.toHaveClass(highlighted)
+
+    fireEvent.change(place, { target: { value: '' } })
+    fireEvent.click(toggle)
+    expect(node('Theo Weber')).not.toHaveClass(highlighted)
+  })
+
+  it('highlights people matching the selected person in the current color mode', async () => {
+    stubYamlOpen(collapseTreeYaml)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    const theo = await screen.findByText('Theo Weber')
+
+    const mode = screen.getByRole('combobox', { name: 'Färbe nach' })
+    const node = (name: string) => screen.getByText(name).closest('.person-node')
+    const matching = 'person-node--matching-category'
+    const parentCount = 'person-node--parent-count-highlight'
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Personen ohne genau zwei Eltern hervorheben' }))
+    fireEvent.change(mode, { target: { value: 'originPlace' } })
+    fireEvent.click(theo)
+    expect(node('Anna Weber')).toHaveClass(matching, parentCount)
+    expect(node('Theo Weber')).not.toHaveClass(matching)
+    expect(node('Mia Weber')).not.toHaveClass(matching)
+
+    fireEvent.change(mode, { target: { value: 'occupation' } })
+    expect(node('Mia Weber')).toHaveClass(matching)
+    expect(node('Anna Weber')).not.toHaveClass(matching)
+    expect(node('Anna Weber')).toHaveClass(parentCount)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Federungsansicht' }))
+    await screen.findByText('Mia Weber')
+    expect(node('Mia Weber')).toHaveClass(matching)
+    fireEvent.click(screen.getByRole('button', { name: 'Übersicht' }))
+    await screen.findByText('Mia Weber')
+
+    fireEvent.change(mode, { target: { value: 'gender' } })
+    expect(node('Mia Weber')).not.toHaveClass(matching)
+    fireEvent.change(mode, { target: { value: 'occupation' } })
+    expect(node('Mia Weber')).toHaveClass(matching)
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    expect(node('Mia Weber')).not.toHaveClass(matching)
+
+    fireEvent.click(screen.getByText('Lina Weber'))
+    expect(node('Paul Weber')).not.toHaveClass(matching)
+  })
+
+  it('colors person nodes by gender, origin place and occupation in every tree view', async () => {
+    stubYamlOpen(collapseTreeYaml)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await screen.findByText('Anna Weber')
+
+    const mode = screen.getByRole('combobox', { name: 'Färbe nach' })
+    const node = (name: string) => screen.getByText(name).closest<HTMLElement>('.person-node')!
+    const hue = (name: string) => node(name).style.getPropertyValue('--person-hue')
+    const lightness = (name: string) => parseFloat(node(name).style.getPropertyValue('--person-lightness'))
+    const place = screen.getByRole('combobox', { name: 'Ortschaft' })
+    expect(mode).toHaveValue('gender')
+    expect(node('Anna Weber')).toHaveClass('person-node--woman')
+
+    fireEvent.change(mode, { target: { value: 'originPlace' } })
+    const siblingenHue = hue('Anna Weber')
+    expect(siblingenHue).not.toBe('')
+    expect(hue('Theo Weber')).toBe(siblingenHue)
+    expect(hue('Hans Weber')).not.toBe(siblingenHue)
+    expect(node('Lina Weber')).toHaveClass('person-node--unknown')
+    const siblingenLightness = lightness('Anna Weber')
+    expect(Math.abs(siblingenLightness - lightness('Hans Weber'))).toBeGreaterThan(8)
+    fireEvent.change(place, { target: { value: 'Siblingen' } })
+    expect(hue('Anna Weber')).toBe(siblingenHue)
+    expect(lightness('Anna Weber')).toBe(siblingenLightness)
+    fireEvent.change(place, { target: { value: '' } })
+
+    fireEvent.change(mode, { target: { value: 'occupation' } })
+    const bakerHue = hue('Mia Weber')
+    expect(bakerHue).not.toBe('')
+    expect(hue('Theo Weber')).toBe(bakerHue)
+    expect(hue('Anna Weber')).not.toBe(bakerHue)
+    const butcherHue = hue('Hans Weber')
+    const hueDifference = Math.abs(Number(bakerHue) - Number(butcherHue))
+    expect(Math.min(hueDifference, 360 - hueDifference)).toBeGreaterThan(45)
+    const butcherLightness = lightness('Hans Weber')
+    expect(Math.abs(lightness('Mia Weber') - butcherLightness)).toBeGreaterThan(5)
+    fireEvent.change(place, { target: { value: 'Schaffhausen' } })
+    expect(hue('Hans Weber')).toBe(butcherHue)
+    expect(lightness('Hans Weber')).toBe(butcherLightness)
+    fireEvent.change(place, { target: { value: '' } })
+    expect(node('Lina Weber')).toHaveClass('person-node--unknown')
+    expect(screen.getByText('6 Personen')).toBeVisible()
+    expect(screen.queryByText('Ungespeichert')).not.toBeInTheDocument()
+
+    for (const view of ['Federungsansicht', 'Eheleute unter ihren Eltern', 'Eheansicht']) {
+      fireEvent.click(screen.getByRole('button', { name: view }))
+      await screen.findByText('Theo Weber')
+      expect(mode).toHaveValue('occupation')
+      expect(hue('Theo Weber')).toBe(bakerHue)
+    }
+
+    fireEvent.change(mode, { target: { value: 'gender' } })
+    expect(node('Anna Weber')).toHaveClass('person-node--woman')
+    expect(hue('Anna Weber')).toBe('')
+  })
+
+  it('finds imported person metadata using case-insensitive partial searches', async () => {
+    stubYamlOpen(collapseTreeYaml)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await screen.findByText('Anna Weber')
+
+    const search = screen.getByRole('searchbox', { name: 'Personensuche' })
+    const next = screen.getByRole('button', { name: 'Nächster Treffer' })
+    fireEvent.change(search, { target: { value: 'HAUS' } })
+    expect(screen.getByText('1 Treffer')).toBeVisible()
+    fireEvent.click(next)
+    expect(screen.getByLabelText('Vorname')).toHaveValue('Hans')
+
+    fireEvent.change(search, { target: { value: 'WIRT' } })
+    expect(screen.getByText('1 Treffer')).toBeVisible()
+    fireEvent.click(next)
+    expect(screen.getByLabelText('Vorname')).toHaveValue('Anna')
+  })
+
+  it('browses connected components with all relationship types and existing filters', async () => {
+    const persons = [
+      { id: 'anna', firstName: 'Anna', lastName: 'Test', gender: null },
+      { id: 'robert', firstName: 'Robert', lastName: 'Test', gender: null },
+      { id: 'max', firstName: 'Max', lastName: 'Test', gender: null },
+      { id: 'eva', firstName: 'Eva', lastName: 'Test', gender: 'woman', originPlace: 'Siblingen' },
+      { id: '1963M', firstName: 'Stefan', lastName: 'Weber', gender: 'man', originPlace: 'Schaffhausen' },
+      { id: 'clara', firstName: 'Clara', lastName: 'Test', gender: null, originPlace: 'Siblingen' },
+    ].map((person) => ({ ...person, birthYear: null, deathYear: null, position: null }))
+    const relationships = [
+      { id: 'robert-anna', type: 'parent-child', fromId: 'robert', toId: 'anna', status: 'explicit' },
+      { id: 'max-robert', type: 'parent-child', fromId: 'max', toId: 'robert', status: 'inferred' },
+      { id: 'eva-stefan', type: 'marriage', fromId: 'eva', toId: '1963M', status: 'inferred' },
+    ].map((relationship) => ({ ...relationship, sourceUrl: null }))
+    stubYamlOpen(JSON.stringify({ schemaVersion: 1, persons, relationships }))
+    const write = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('showSaveFilePicker', vi.fn().mockResolvedValue({
+      createWritable: async () => ({ write, close: async () => {} }),
+    }))
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await screen.findByText('Stefan Weber')
+
+    const component = screen.getByRole('combobox', { name: 'Komponente' })
+    const previous = screen.getByRole('button', { name: 'Vorherige Komponente' })
+    const next = screen.getByRole('button', { name: 'Nächste Komponente' })
+    expect(within(component).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Alle Komponenten',
+      'Stefan Weber · 2 Personen',
+      'Anna Test · 3 Personen',
+      'Clara Test · 1 Person',
+    ])
+    expect(component).toHaveValue('')
+    expect(previous).toBeDisabled()
+    fireEvent.click(next)
+    expect(component).toHaveValue('1963M')
+    expect(screen.getByText('Eva Test')).toBeVisible()
+    expect(screen.getByText('2 von 6 sichtbar')).toBeVisible()
+    expect(screen.queryByText('Anna Test')).not.toBeInTheDocument()
+    fireEvent.click(previous)
+    expect(screen.getByText('6 Personen')).toBeVisible()
+
+    fireEvent.change(component, { target: { value: 'anna' } })
+    expect(screen.getByText('Max Test')).toBeVisible()
+    expect(screen.getByText('3 von 6 sichtbar')).toBeVisible()
+    fireEvent.click(next)
+    expect(screen.getByText('Clara Test')).toBeVisible()
+    expect(screen.getByText('1 von 6 sichtbar')).toBeVisible()
+    expect(next).toBeDisabled()
+
+    fireEvent.change(component, { target: { value: '1963M' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ortschaft' }), { target: { value: 'Siblingen' } })
+    expect(screen.getByText('Eva Test')).toBeVisible()
+    expect(screen.queryByText('Stefan Weber', { selector: 'strong' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Clara Test', { selector: 'strong' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Personensuche'), { target: { value: 'stefan' } })
+    expect(screen.getByText('0 Treffer')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Federungsansicht' }))
+    expect(await screen.findByText('Eva Test')).toBeInTheDocument()
+    expect(screen.getByText('1 von 6 sichtbar')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
+    await waitFor(() => expect(write).toHaveBeenCalledOnce())
+    const exportedYaml = write.mock.calls[0][0] as string
+    expect(exportedYaml).toContain('id: eva')
+    expect(exportedYaml).not.toContain('id: 1963M')
+    expect(exportedYaml).not.toContain('id: clara')
+    expect(exportedYaml).not.toContain('id: eva-stefan')
+  })
+
+  it('filters by imported origin place and combines it with existing view filters', async () => {
+    stubYamlOpen(collapseTreeYaml)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await screen.findByText('Anna Weber')
+
+    const place = screen.getByRole('combobox', { name: 'Ortschaft' })
+    expect(within(place).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(['Alle Ortschaften', 'Schaffhausen', 'Siblingen'])
+
+    fireEvent.change(place, { target: { value: 'Siblingen' } })
+    expect(screen.getByText('2 von 6 sichtbar')).toBeVisible()
+    expect(screen.getByText('Theo Weber')).toBeVisible()
+    expect(screen.queryByText('Hans Weber')).not.toBeInTheDocument()
+    expect(screen.queryByText('Lina Weber')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('Leafs ausblenden'))
+    expect(screen.getByText('Anna Weber')).toBeVisible()
+    expect(screen.queryByText('Theo Weber')).not.toBeInTheDocument()
+    expect(screen.queryByText('Hans Weber')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Personensuche' }), {
+      target: { value: 'hausen' },
+    })
+    expect(screen.getByText('0 Treffer')).toBeVisible()
+
+    fireEvent.change(place, { target: { value: '' } })
+    expect(screen.getByText('Hans Weber')).toBeVisible()
+    expect(screen.queryByText('Theo Weber')).not.toBeInTheDocument()
+    expect(screen.getByText('1 Treffer')).toBeVisible()
+    expect(screen.queryByText('Ungespeichert')).not.toBeInTheDocument()
+  })
+
   it('searches visible people by birth date and cycles through matches', async () => {
     render(<App />)
 
@@ -371,6 +664,8 @@ describe('application workbench', () => {
     await loadedCanvas('children.yaml')
 
     const duplicatePanel = await screen.findByRole('region', { name: 'Duplikate' })
+    expect(within(duplicatePanel).queryByRole('list')).not.toBeInTheDocument()
+    fireEvent.click(within(duplicatePanel).getByRole('button', { name: 'Duplikate einblenden' }))
     const pairs = within(duplicatePanel).getAllByRole('listitem')
 
     expect(pairs).toHaveLength(3)
@@ -394,6 +689,7 @@ describe('application workbench', () => {
     const canvasPanel = screen.getByRole('region', { name: 'Stammbaum-Arbeitsfläche' })
     const inspectorPanel = screen.getByRole('complementary', { name: 'Detailinspektor' })
     const workspaceGrid = canvasPanel.closest('.workspace-grid')
+    fireEvent.click(within(duplicatePanel).getByRole('button', { name: 'Duplikate einblenden' }))
     expect(within(duplicatePanel).getAllByRole('listitem')).toHaveLength(3)
     expect(workspaceGrid?.lastElementChild).toBe(duplicatePanel)
     expect(canvasPanel.compareDocumentPosition(duplicatePanel) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -426,6 +722,7 @@ describe('application workbench', () => {
     fireEvent.change(screen.getByLabelText('Distanz'), { target: { value: '0' } })
 
     const duplicatePanel = screen.getByRole('region', { name: 'Duplikate' })
+    fireEvent.click(within(duplicatePanel).getByRole('button', { name: 'Duplikate einblenden' }))
     fireEvent.click(within(duplicatePanel).getAllByRole('button', { name: 'Clara Weber' })[0])
 
     await waitFor(() => expect(screen.getByLabelText('Vorname')).toHaveValue('Clara'))
@@ -584,6 +881,12 @@ relationships:
     fireEvent.click(directFilter)
     expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
     expect(screen.getByLabelText('Vorname')).toHaveValue('Anchor')
+    expect(screen.getByText(/2 von 2 Plätzen bekannt/)).toBeVisible()
+    expect(screen.getByText(/0 von 4 Plätzen bekannt/)).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ancestor Test' }))
+    expect(screen.getByLabelText('Vorname')).toHaveValue('Ancestor')
+    expect(screen.getByText(/Vorfahren-Vollständigkeit/)).toBeVisible()
 
     fireEvent.click(await screen.findByText('Ancestor Partner'))
     expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
@@ -595,6 +898,7 @@ relationships:
 
     fireEvent.click(allPeople)
     expect(screen.getByText('4 Personen')).toBeVisible()
+    expect(screen.queryByText('Vorfahren-Vollständigkeit')).not.toBeInTheDocument()
   })
 
   it('applies descendant actions only to the person selected at click time', async () => {
@@ -840,10 +1144,10 @@ persons:
     birthYear: null
     deathYear: null
     position: null
-  - id: hidden
-    firstName: Versteckt
+  - id: other-spouse
+    firstName: Paul
     lastName: Weber
-    gender: null
+    gender: man
     birthYear: null
     deathYear: null
     position: null
@@ -854,10 +1158,22 @@ relationships:
     toId: anchor
     status: explicit
     sourceUrl: null
+  - id: second-parent-anchor
+    type: parent-child
+    fromId: ancestor-partner
+    toId: anchor
+    status: explicit
+    sourceUrl: null
   - id: ancestor-marriage
     type: marriage
     fromId: ancestor
     toId: ancestor-partner
+    status: explicit
+    sourceUrl: null
+  - id: other-marriage
+    type: marriage
+    fromId: ancestor
+    toId: other-spouse
     status: explicit
     sourceUrl: null`
     const write = vi.fn().mockResolvedValue(undefined)
@@ -875,6 +1191,7 @@ relationships:
     fireEvent.click(await screen.findByText('Ernst Weber'))
     fireEvent.click(screen.getByRole('button', { name: 'Direkte Vorfahren' }))
     expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
+    expect(screen.queryByText('Paul Weber')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }))
     await waitFor(() => expect(write).toHaveBeenCalledOnce())
@@ -885,7 +1202,9 @@ relationships:
     })
     expect(exportedYaml).toContain('id: anchor')
     expect(exportedYaml).toContain('id: ancestor-partner')
-    expect(exportedYaml).not.toContain('id: hidden')
+    expect(exportedYaml).toContain('id: second-parent-anchor')
+    expect(exportedYaml).not.toContain('id: other-spouse')
+    expect(exportedYaml).not.toContain('id: other-marriage')
     expect(screen.getByText('Geöffnet: export.yaml')).toBeVisible()
     expect(screen.queryByText('Ungespeichert')).not.toBeInTheDocument()
   })
@@ -949,7 +1268,8 @@ relationships:
 
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('nicht rückgängig'))
     expect(screen.getByText('2 Personen')).toBeVisible()
-    expect(screen.getAllByText('Anna Weber')).toHaveLength(4)
+    const canvas = screen.getByRole('region', { name: 'Stammbaum-Arbeitsfläche' })
+    expect(within(canvas).getAllByText('Anna Weber')).toHaveLength(2)
   })
 
   it('keeps both people and their saved state when a merge data conflict is rejected', async () => {

@@ -27,6 +27,8 @@ const personSchema = z
     birthYear: z.union([z.string().trim(), z.number().int()]).nullable().optional(),
     deathYear: z.union([z.string().trim(), z.number().int()]).nullable().optional(),
     position: positionSchema.nullable().optional(),
+    originPlace: z.string().nullable().optional(),
+    occupation: z.string().nullable().optional(),
     comment: z.string().nullable().optional(),
   })
   .strict()

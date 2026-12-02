@@ -1,31 +1,36 @@
-import { useState } from 'react'
+import { useMemo } from 'react'
 
-import type { Person } from '../domain/types'
-import type { DuplicatePersonPair } from '../graph/graph-view'
+import type { FamilyTreeDocument, Person } from '../domain/types'
+import { getPersonGenerations } from '../graph/graph-projection'
+import { findDuplicatePersonPairs } from '../graph/graph-view'
 
 interface DuplicatePairsPanelProps {
-  pairs: readonly DuplicatePersonPair[]
-  persons: readonly Person[]
+  document: FamilyTreeDocument
+  isExpanded: boolean
+  onToggle: () => void
   onPersonClick: (personId: string) => void
 }
 
 const personLabel = (person: Person) => `${person.firstName} ${person.lastName}`
 
 function DuplicatePairsPanel({
-  pairs,
-  persons,
+  document,
+  isExpanded,
+  onToggle,
   onPersonClick,
 }: DuplicatePairsPanelProps) {
-  const [isExpanded, setIsExpanded] = useState(true)
-  const personsById = new Map(persons.map((person) => [person.id, person]))
-  const visiblePairs = pairs
-    .map((pair) => ({
-      pair,
-      first: personsById.get(pair.firstPersonId),
-      second: personsById.get(pair.secondPersonId),
-    }))
-    .filter((entry): entry is typeof entry & { first: Person; second: Person } =>
-      Boolean(entry.first && entry.second))
+  const visiblePairs = useMemo(() => {
+    if (!isExpanded) return []
+    const personsById = new Map(document.persons.map((person) => [person.id, person]))
+    return findDuplicatePersonPairs(document, getPersonGenerations(document))
+      .map((pair) => ({
+        pair,
+        first: personsById.get(pair.firstPersonId),
+        second: personsById.get(pair.secondPersonId),
+      }))
+      .filter((entry): entry is typeof entry & { first: Person; second: Person } =>
+        Boolean(entry.first && entry.second))
+  }, [document, isExpanded])
 
   return (
     <section className="duplicate-panel" aria-label="Duplikate">
@@ -35,15 +40,17 @@ function DuplicatePairsPanel({
           <h2>Duplikate</h2>
         </div>
         <div className="panel-header-actions">
-          <span className="form-badge">
-            {visiblePairs.length} {visiblePairs.length === 1 ? 'Paar' : 'Paare'}
-          </span>
+          {isExpanded && (
+            <span className="form-badge">
+              {visiblePairs.length} {visiblePairs.length === 1 ? 'Paar' : 'Paare'}
+            </span>
+          )}
           <button
             aria-controls="duplicate-panel-content"
             aria-expanded={isExpanded}
             className="toolbar-button panel-toggle"
             type="button"
-            onClick={() => setIsExpanded((current) => !current)}
+            onClick={onToggle}
           >
             {isExpanded ? 'Duplikate ausblenden' : 'Duplikate einblenden'}
           </button>

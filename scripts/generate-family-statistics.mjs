@@ -162,6 +162,19 @@ const marriageAgesFor = (document, personsById, childrenByParent) => {
   return observations
 }
 
+const marriageChildCountsFor = (document, personsById, childrenByParent) => (
+  document.relationships
+    .filter((relationship) =>
+      relationship?.type === 'marriage' &&
+      personsById.has(relationship.fromId) &&
+      personsById.has(relationship.toId))
+    .map((relationship) => commonChildrenCount(
+      relationship.fromId,
+      relationship.toId,
+      childrenByParent,
+    ))
+)
+
 const remarriageGapsFor = (document, personsById) => {
   const marriagesByPerson = new Map(
     document.persons.map((person) => [person.id, []]),
@@ -202,12 +215,115 @@ const remarriageGapsFor = (document, personsById) => {
         previousPartnerId: previous.partnerId,
         nextMarriageId: current.marriageId,
         years,
+        wholeYears: ageInYears(previousPartnerDeathDate, current.startDate),
         approximate: previous.approximate || current.approximate || dateIsApproximate(previousPartnerDeath),
       })
     }
   }
 
   return observations
+}
+
+const marriageOutcomesFor = (document, personsById) => {
+  const countsByPerson = new Map(document.persons.map(({ id }) => [id, 0]))
+  const startsByPerson = new Map(document.persons.map(({ id }) => [id, []]))
+  const marriages = document.relationships.filter((entry) => entry?.type === 'marriage')
+  const dissolutionCounts = { divorce: 0, death: 0, unknown: 0 }
+  const marriageDurations = []
+
+  for (const marriage of marriages) {
+    const start = datePartsOf(marriage.startDate)
+    for (const id of new Set([marriage.fromId, marriage.toId])) {
+      if (!personsById.has(id)) continue
+      countsByPerson.set(id, countsByPerson.get(id) + 1)
+      if (start) startsByPerson.get(id).push(dateFraction(start))
+    }
+  }
+
+  for (const marriage of marriages) {
+    if (/\b(scheidung|geschieden|divorce|divorced)\b/iu.test(marriage.comment ?? '')) {
+      dissolutionCounts.divorce += 1
+      continue
+    }
+
+    const start = datePartsOf(marriage.startDate)
+    const ids = [marriage.fromId, marriage.toId]
+    const deaths = ids.map((id) => datePartsOf(personsById.get(id)?.deathYear))
+      .filter(Boolean)
+      .sort((first, second) => dateFraction(first) - dateFraction(second))
+    const death = deaths[0]
+    if (!start || !death || !ids.every((id) => personsById.has(id))) {
+      dissolutionCounts.unknown += 1
+      continue
+    }
+
+    const startYear = dateFraction(start)
+    const deathYear = dateFraction(death)
+    const earlierMarriage = ids.some((id) => startsByPerson.get(id)
+      .some((otherStart) => otherStart > startYear && otherStart < deathYear))
+    if (deathYear <= startYear || earlierMarriage) {
+      dissolutionCounts.unknown += 1
+      continue
+    }
+
+    dissolutionCounts.death += 1
+    marriageDurations.push({
+      years: roundedToOneDecimal(deathYear - startYear),
+      approximate: dateIsApproximate(start) || dateIsApproximate(death),
+    })
+  }
+
+  return { marriagesPerPerson: [...countsByPerson.values()], dissolutionCounts, marriageDurations }
+}
+
+const mostFrequentNames = (persons, field) => {
+  const counts = new Map()
+  for (const person of persons) {
+    const name = person[field]?.trim()
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return [...counts].sort(([firstName, firstCount], [secondName, secondCount]) =>
+    secondCount - firstCount || firstName.localeCompare(secondName, 'de-CH'))
+    .slice(0, 20)
+    .map(([label, count]) => ({ label, count }))
+}
+
+const birthGapsFor = (personsById, childrenByParent) => {
+  const parentsByChild = new Map()
+  for (const [parent, children] of childrenByParent) {
+    for (const child of children) {
+      if (!parentsByChild.has(child)) parentsByChild.set(child, [])
+      parentsByChild.get(child).push(parent)
+    }
+  }
+
+  const birthsByPair = new Map()
+  for (const [child, parents] of parentsByChild) {
+    if (parents.length !== 2) continue
+    const pair = JSON.stringify(parents.sort())
+    if (!birthsByPair.has(pair)) birthsByPair.set(pair, [])
+    birthsByPair.get(pair).push(datePartsOf(personsById.get(child).birthYear))
+  }
+
+  const gaps = []
+  let undatedParentPairs = 0
+  for (const births of birthsByPair.values()) {
+    if (births.length < 2) continue
+    if (births.some((birth) => birth === null)) {
+      undatedParentPairs += 1
+      continue
+    }
+
+    births.sort((first, second) => dateFraction(first) - dateFraction(second))
+    for (let index = 1; index < births.length; index += 1) {
+      const first = births[index - 1]
+      const second = births[index]
+      let months = (second.year - first.year) * 12 + (second.month ?? 1) - (first.month ?? 1)
+      if (months > 0 && first.day !== null && second.day !== null && second.day < first.day) months -= 1
+      gaps.push({ months, approximate: dateIsApproximate(first) || dateIsApproximate(second) })
+    }
+  }
+  return { birthGaps: gaps, undatedParentPairs }
 }
 
 export const buildStatistics = (inputDocument, options = {}) => {
@@ -225,7 +341,12 @@ export const buildStatistics = (inputDocument, options = {}) => {
     marriageCount: document.relationships.filter((relationship) => relationship?.type === 'marriage').length,
     personAges: personAgesFor(document),
     marriageAges: marriageAgesFor(document, personsById, childrenByParent),
+    marriageChildCounts: marriageChildCountsFor(document, personsById, childrenByParent),
     remarriageGaps: remarriageGapsFor(document, personsById),
+    ...marriageOutcomesFor(document, personsById),
+    firstNameCounts: mostFrequentNames(document.persons, 'firstName'),
+    lastNameCounts: mostFrequentNames(document.persons, 'lastName'),
+    ...birthGapsFor(personsById, childrenByParent),
   }
 }
 
@@ -260,17 +381,38 @@ const chartFrame = (title, content, note = '') => `
 
 const emptyChart = '  <p class="empty-chart">Keine ausreichenden Datumsangaben für diese Auswertung.</p>'
 
+const summaryNumber = new Intl.NumberFormat('de-CH', { maximumFractionDigits: 1 })
+
+const distributionSummary = (values, unit) => {
+  const sorted = values.filter(Number.isFinite).sort((first, second) => first - second)
+  if (sorted.length === 0) return 'Durchschnitt nicht verfügbar · Median nicht verfügbar'
+
+  const mean = sorted.reduce((total, value) => total + value, 0) / sorted.length
+  const middle = Math.floor(sorted.length / 2)
+  const median = sorted.length % 2 === 0
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle]
+  const meanValue = roundedToOneDecimal(mean)
+  const medianValue = roundedToOneDecimal(median)
+  const unitFor = (value) => unit === 'Kinder' && value === 1 ? 'Kind' : unit
+
+  return 'Durchschnitt ' + summaryNumber.format(meanValue) +
+    ' ' + unitFor(meanValue) + ' · Median ' + summaryNumber.format(medianValue) +
+    ' ' + unitFor(medianValue)
+}
+
 const renderHistogramSvg = (values, {
   binSize,
   color,
   xLabel,
+  categories,
 }) => {
-  const buckets = histogramBuckets(values, binSize)
+  const buckets = categories ?? histogramBuckets(values, binSize)
   if (buckets.length === 0) return emptyChart
 
   const width = 900
   const height = 360
-  const margin = { top: 22, right: 24, bottom: 58, left: 52 }
+  const margin = { top: 22, right: 24, bottom: categories ? 148 : 58, left: 52 }
   const plotWidth = width - margin.left - margin.right
   const plotHeight = height - margin.top - margin.bottom
   const maxCount = Math.max(...buckets.map((bucket) => bucket.count), 1)
@@ -286,9 +428,10 @@ const renderHistogramSvg = (values, {
     const x = margin.left + index * barWidth + 2
     const y = yFor(bucket.count)
     const barHeight = plotHeight - (y - margin.top)
+    const label = bucket.label ?? (binSize === 1 ? bucket.start : `${bucket.start}–${bucket.start + binSize - 1}`)
     return `
-      <rect x="${x}" y="${y}" width="${Math.max(1, barWidth - 4)}" height="${barHeight}" rx="3" fill="${color}" />
-      <text x="${x + Math.max(1, barWidth - 4) / 2}" y="${labelY}" transform="rotate(-90 ${x + Math.max(1, barWidth - 4) / 2} ${labelY})" text-anchor="start" class="axis-label">${bucket.start}–${bucket.start + binSize - 1}</text>`
+      <rect x="${x}" y="${y}" width="${Math.max(1, barWidth - 4)}" height="${barHeight}" rx="3" fill="${color}"><title>${escapeHtml(label)}: ${bucket.count}</title></rect>
+      <text x="${x + Math.max(1, barWidth - 4) / 2}" y="${labelY}" transform="rotate(-90 ${x + Math.max(1, barWidth - 4) / 2} ${labelY})" text-anchor="start" class="axis-label">${escapeHtml(label)}</text>`
   }).join('')
 
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Histogramm">
@@ -301,63 +444,12 @@ const renderHistogramSvg = (values, {
   </svg>`
 }
 
-const renderGroupedHistogramSvg = (observations, binSize) => {
-  if (observations.length === 0) return emptyChart
-
-  const groups = [...new Set(observations.map((entry) => entry.children))].sort((first, second) => first - second)
-  const bins = [...new Set(observations.map((entry) => bucketStartFor(entry.age, binSize)))].sort((first, second) => first - second)
-  const counts = new Map()
-  for (const bin of bins) {
-    counts.set(bin, new Map(groups.map((group) => [group, 0])))
-  }
-  for (const observation of observations) {
-    const bin = bucketStartFor(observation.age, binSize)
-    const groupCounts = counts.get(bin)
-    groupCounts.set(observation.children, groupCounts.get(observation.children) + 1)
-  }
-
-  const width = 900
-  const height = 410
-  const margin = { top: 22, right: 24, bottom: 82, left: 52 }
-  const plotWidth = width - margin.left - margin.right
-  const plotHeight = height - margin.top - margin.bottom
-  const maxCount = Math.max(...bins.map((bin) => [...counts.get(bin).values()].reduce((sum, count) => sum + count, 0)), 1)
-  const barWidth = plotWidth / bins.length
-  const yFor = (count) => margin.top + plotHeight - (count / maxCount) * plotHeight
-  const palette = ['#2563eb', '#0f766e', '#d97706', '#be123c', '#7c3aed', '#4d7c0f', '#c2410c', '#0891b2']
-  const yTicks = [...new Set([0, Math.ceil(maxCount / 2), maxCount])]
-  const labelY = height - margin.bottom + 18
-
-  const grid = yTicks.map((tick) => `
-    <line x1="${margin.left}" x2="${width - margin.right}" y1="${yFor(tick)}" y2="${yFor(tick)}" class="grid-line" />
-    <text x="${margin.left - 10}" y="${yFor(tick) + 4}" text-anchor="end" class="axis-label">${tick}</text>`).join('')
-  const bars = bins.map((bin, binIndex) => {
-    const x = margin.left + binIndex * barWidth + 2
-    let accumulated = 0
-    const segments = groups.map((group, groupIndex) => {
-      const count = counts.get(bin).get(group)
-      const y = yFor(accumulated + count)
-      const segmentHeight = (count / maxCount) * plotHeight
-      accumulated += count
-      if (count === 0) return ''
-      return `<rect x="${x}" y="${y}" width="${Math.max(1, barWidth - 4)}" height="${segmentHeight}" fill="${palette[groupIndex % palette.length]}" />`
-    }).join('')
-
-    return `${segments}
-      <text x="${x + Math.max(1, barWidth - 4) / 2}" y="${labelY}" transform="rotate(-90 ${x + Math.max(1, barWidth - 4) / 2} ${labelY})" text-anchor="start" class="axis-label">${bin}–${bin + binSize - 1}</text>`
-  }).join('')
-  const legend = groups.map((group, index) => `
-    <span class="legend-item"><i style="background:${palette[index % palette.length]}"></i>${group} ${group === 1 ? 'Kind' : 'Kinder'}</span>`).join('')
-
-  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Histogramm">
-    ${grid}
-    <line x1="${margin.left}" x2="${margin.left}" y1="${margin.top}" y2="${height - margin.bottom}" class="axis-line" />
-    <line x1="${margin.left}" x2="${width - margin.right}" y1="${height - margin.bottom}" y2="${height - margin.bottom}" class="axis-line" />
-    ${bars}
-    <text x="${width / 2}" y="${height - 10}" text-anchor="middle" class="axis-title">Alter bei der Heirat (Jahre)</text>
-    <text x="16" y="${height / 2}" text-anchor="middle" transform="rotate(-90 16 ${height / 2})" class="axis-title">Anzahl Personen</text>
-  </svg>
-  <div class="legend">${legend}</div>`
+const renderNameBars = (names) => {
+  if (!names.length) return '<p class="empty-chart">Keine Namen erfasst.</p>'
+  const maxCount = names[0].count
+  return `<ul class="name-bars">${names.map(({ label, count }) => `
+    <li><span>${escapeHtml(label)}</span><span class="name-bar-track" aria-hidden="true"><i style="width:${count / maxCount * 100}%"></i></span><strong>${count}</strong></li>`).join('')}
+  </ul>`
 }
 
 export const generateStatisticsHtml = (statistics, options = {}) => {
@@ -370,11 +462,61 @@ export const generateStatisticsHtml = (statistics, options = {}) => {
     statistics.personAges.map((entry) => entry.age),
     { binSize: 5, color: '#2563eb', xLabel: 'Alter (5-Jahres-Gruppen)' },
   )
-  const marriageAgeChart = renderGroupedHistogramSvg(statistics.marriageAges, 5)
-  const remarriageChart = renderHistogramSvg(
-    statistics.remarriageGaps.map((entry) => entry.years),
-    { binSize: 5, color: '#be123c', xLabel: 'Jahre zwischen Eheschließungen (5-Jahres-Gruppen)' },
+  const marriageAgeChart = renderHistogramSvg(
+    statistics.marriageAges.map((entry) => entry.age),
+    { binSize: 5, color: '#2563eb', xLabel: 'Alter bei der Heirat (5-Jahres-Gruppen)' },
   )
+  const marriageChildCountChart = renderHistogramSvg(
+    statistics.marriageChildCounts ?? [],
+    { binSize: 1, color: '#0f766e', xLabel: 'Gemeinsame Kinder pro Ehe' },
+  )
+  const remarriageChart = renderHistogramSvg(
+    statistics.remarriageGaps.map((entry) => entry.wholeYears ?? entry.years),
+    { binSize: 1, color: '#be123c', xLabel: 'Jahre seit dem Tod des Ehepartners (Einjahresintervalle)' },
+  )
+
+  const durations = statistics.marriageDurations ?? []
+  const approximateDurationCount = durations.filter((entry) => entry.approximate).length
+  const durationChart = renderHistogramSvg(durations.map((entry) => entry.years), {
+    binSize: 5, color: '#0f766e', xLabel: 'Ehedauer in Jahren (5-Jahres-Gruppen)',
+  })
+  const marriageCountChart = renderHistogramSvg(statistics.marriagesPerPerson ?? [], {
+    binSize: 1, color: '#2563eb', xLabel: 'Erfasste Ehen pro Person',
+  })
+  const dissolutionCounts = statistics.dissolutionCounts ?? {}
+  const dissolutionChart = renderHistogramSvg([], {
+    color: '#7e22ce',
+    xLabel: 'Abgeleiteter Auflösungsgrund',
+    categories: [
+      { label: 'Scheidungshinweis', count: dissolutionCounts.divorce ?? 0 },
+      { label: 'Wahrscheinlich Tod', count: dissolutionCounts.death ?? 0 },
+      { label: 'Unbekannt', count: dissolutionCounts.unknown ?? 0 },
+    ],
+  })
+
+  const birthGaps = statistics.birthGaps ?? []
+  const approximateBirthGapCount = birthGaps.filter((entry) => entry.approximate).length
+  const birthGapChart = renderHistogramSvg(birthGaps.map((entry) => entry.months), {
+    binSize: 6, color: '#0f766e', xLabel: 'Abstand in vollendeten Monaten (6-Monats-Intervalle)',
+  })
+  const personAges = statistics.personAges.map((entry) => entry.age)
+  const personAgesFromTen = personAges.filter((age) => age >= 10)
+  const personAgeNote = 'Verwendet wird das Alter beim Tod. Personen ohne Todesdatum werden nicht berücksichtigt. · ' +
+    distributionSummary(personAges, 'Jahre') + ' · Personen, die mindestens 10 Jahre alt wurden · ' +
+    distributionSummary(personAgesFromTen, 'Jahre')
+  const marriageAgeNote = 'Jede Person trägt ihr eigenes Heiratsalter bei. · ' +
+    distributionSummary(statistics.marriageAges.map((entry) => entry.age), 'Jahre')
+  const marriageChildCountNote = 'Jede Ehe zählt einmal. Berücksichtigt werden Kinder, die bei beiden Ehepartnern als Eltern verknüpft sind. Ein Ehestartdatum ist für dieses Diagramm nicht erforderlich. · ' +
+    distributionSummary(statistics.marriageChildCounts ?? [], 'Kinder')
+  const durationNote = 'Vom Ehestart bis zum plausibel ableitbaren Tod eines Ehepartners. Auswertbare Ehen: ' +
+    durations.length + ', davon ' + approximateDurationCount + ' mit angenäherten Datumsangaben. · ' +
+    distributionSummary(durations.map((entry) => entry.years), 'Jahre')
+  const remarriageNote = 'Gezeigt wird der Abstand zwischen dem Tod des vorherigen Ehepartners und dem Beginn der nächsten datierten Ehe. Jede Klasse reicht vom angezeigten Jahr bis unter das nächste Jahr. · ' +
+    distributionSummary(statistics.remarriageGaps.map((entry) => entry.years), 'Jahre')
+  const birthGapNote = 'Aufeinanderfolgende Geburten desselben erfassten Elternpaars. Abstände: ' +
+    birthGaps.length + ', davon ungefähr: ' + approximateBirthGapCount +
+    '. Elternpaare mit undatierten Kindern ausgelassen: ' + (statistics.undatedParentPairs ?? 0) + '. · ' +
+    distributionSummary(birthGaps.map((entry) => entry.months), 'Monate')
 
   return `<!doctype html>
 <html lang="de">
@@ -401,9 +543,10 @@ export const generateStatisticsHtml = (statistics, options = {}) => {
       .axis-label { fill: #536174; font-size: 12px; }
       .axis-title { fill: #344054; font-size: 13px; font-weight: 600; }
       .chart-note, .empty-chart { color: #667085; font-size: .85rem; margin: 10px 0 0; }
-      .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: -8px 0 0 52px; color: #536174; font-size: .8rem; }
-      .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-      .legend-item i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+      .name-bars { display: grid; gap: 0.45rem; padding: 0; margin: 0; list-style: none; }
+      .name-bars li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) auto; gap: 0.6rem; align-items: center; font-size: 0.85rem; overflow-wrap: anywhere; }
+      .name-bar-track { height: 0.75rem; background: #edf2f7; border-radius: 0.2rem; overflow: hidden; }
+      .name-bar-track i { display: block; height: 100%; background: #2563eb; }
       .footnote { color: #667085; font-size: .82rem; line-height: 1.5; margin-top: 22px; }
     </style>
   </head>
@@ -417,9 +560,16 @@ export const generateStatisticsHtml = (statistics, options = {}) => {
         <div class="summary-card"><strong>${statistics.marriageAges.length}</strong><span>auswertbare Heiratsalter${approximateMarriageCount ? ` (${approximateMarriageCount} ungefähr)` : ''}</span></div>
         <div class="summary-card"><strong>${statistics.remarriageGaps.length}</strong><span>Wiederheirats-Abstände${approximateGapCount ? ` (${approximateGapCount} ungefähr)` : ''}</span></div>
       </div>
-      ${chartFrame('Alter der Personen', personAgeChart, 'Verwendet wird das Alter beim Tod. Personen ohne Todesdatum werden nicht berücksichtigt.')}
-      ${chartFrame('Alter bei der Heirat nach Kinderzahl', marriageAgeChart, 'Gezählt werden gemeinsame Kinder, die bei beiden Ehepartnern als Eltern verknüpft sind. Jede Person trägt ihr eigenes Heiratsalter bei.')}
-      ${chartFrame('Zeit bis zur Wiederheirat', remarriageChart, 'Gezeigt wird der Abstand zwischen dem Tod des vorherigen Ehepartners und dem Beginn der nächsten datierten Ehe.')}
+      ${chartFrame('Alter der Personen', personAgeChart, personAgeNote)}
+      ${chartFrame('Alter bei der Heirat', marriageAgeChart, marriageAgeNote)}
+      ${chartFrame('Gemeinsame Kinder pro Ehe', marriageChildCountChart, marriageChildCountNote)}
+      ${chartFrame('Dauer einer Ehe', durationChart, durationNote)}
+      ${chartFrame('Anzahl Ehen pro Person', marriageCountChart, 'Alle erfassten Ehen zählen, auch undatierte und abgeleitete Ehen. 0 steht für Personen ohne erfasste Ehe.')}
+      ${chartFrame('Eheauflösungsgründe', dissolutionChart, 'Scheidungshinweise stammen aus Ehekommentaren. Ein Sterbedatum nach dem Ehestart gilt als wahrscheinliches Ende, sofern keine frühere datierte Folgeehe oder ein Scheidungshinweis vorliegt.')}
+      ${chartFrame('Zeit bis zur Wiederheirat', remarriageChart, remarriageNote)}
+      ${chartFrame('Häufigste Vornamen', renderNameBars(statistics.firstNameCounts ?? []), 'Die 20 häufigsten Vornamen. Mehrteilige Vornamen zählen gemeinsam.')}
+      ${chartFrame('Häufigste Nachnamen', renderNameBars(statistics.lastNameCounts ?? []), 'Die 20 häufigsten Nachnamen. Schreibvarianten zählen separat.')}
+      ${chartFrame('Abstände zwischen Geburten', birthGapChart, birthGapNote)}
       <p class="footnote">Ehen ohne Startdatum sowie Personen ohne benötigte Geburts-, Todes- oder Heiratsdaten können in den jeweiligen Diagrammen nicht erscheinen.</p>
     </main>
   </body>

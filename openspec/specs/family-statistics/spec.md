@@ -13,7 +13,7 @@ Das Statistik-Tool SHALL eine YAML-Datei mit `persons` und `relationships` einle
 #### Scenario: Statistikdatei wird erfolgreich erzeugt
 
 - **WHEN** das Tool mit einer gültigen YAML-Datei und einem Ausgabepfad aufgerufen wird
-- **THEN** wird am Ausgabepfad eine HTML-Datei mit den drei Statistikdiagrammen erstellt
+- **THEN** wird am Ausgabepfad eine HTML-Datei mit den neun Statistikdiagrammen erstellt
 
 #### Scenario: Eingabedatei ist ungültig
 
@@ -44,21 +44,41 @@ Das Tool SHALL für jede Person mit auswertbarem Geburtsdatum und auswertbarem T
 
 ### Requirement: Heiratsalter nach Kinderzahl auswerten
 
-Das Tool SHALL das Heiratsalter beider Ehepartner für jede Ehe mit gültigem Ehestart und Geburtsdatum berechnen. Die Auswertung MUST die Beobachtungen nach der Anzahl gemeinsamer, in den Eltern-Kind-Beziehungen beider Ehepartner verknüpfter Kinder gruppieren und als Histogramm darstellen.
+Das Tool SHALL das Heiratsalter beider Ehepartner für jede Ehe mit gültigem Ehestart und Geburtsdatum als Histogramm mit Fünfjahresgruppen darstellen. Zusätzlich SHALL es die Anzahl gemeinsamer, in den Eltern-Kind-Beziehungen beider Ehepartner verknüpfter Kinder je erfasster Ehe als separates Histogramm darstellen.
 
 #### Scenario: Ehe mit bekannten Daten und Kindern
 
 - **WHEN** eine Ehe ein Startdatum, beide Geburtsdaten und gemeinsame Kinder besitzt
-- **THEN** erscheinen beide Heiratsalter im Histogramm unter der gemeinsamen Kinderzahl
+- **THEN** erscheinen beide Heiratsalter im Altershistogramm
+- **AND** erscheint die gemeinsame Kinderzahl einmal im separaten Kinderzahlhistogramm
+
+#### Scenario: Heiratsalter wird unabhängig von der Kinderzahl gezählt
+
+- **WHEN** eine Ehe ein Startdatum und die Ehepartner auswertbare Geburtsdaten besitzen
+- **THEN** erscheinen beide Heiratsalter im eigenen Histogramm
+
+#### Scenario: Gemeinsame Kinderzahl wird je Ehe gezählt
+
+- **WHEN** eine Eherelation beide Ehepartner mit bekannten gemeinsamen Kindern verknüpft
+- **THEN** erscheint genau eine Beobachtung mit der Anzahl ihrer gemeinsamen Kinder im Kinderzahlhistogramm
+- **AND** Beziehungen zu Kindern, die nicht bei beiden als Eltern verknüpft sind, erhöhen diese Zahl nicht
 
 #### Scenario: Unvollständige Heiratsdaten
 
 - **WHEN** das Ehestartdatum oder das Geburtsdatum eines Ehepartners fehlt beziehungsweise ungültig ist
-- **THEN** wird nur die nicht auswertbare Beobachtung ausgelassen und das Diagramm bleibt für andere gültige Beobachtungen verfügbar
+- **THEN** wird nur das nicht auswertbare Heiratsalter ausgelassen
+- **AND** das Heiratsalterdiagramm bleibt für andere gültige Beobachtungen verfügbar
+
+#### Scenario: Heiratsalter oder Kinderzahl hat unvollständige Daten
+
+- **WHEN** Ehestart oder Geburtsdatum für ein Heiratsalter fehlt
+- **THEN** wird nur dieses Heiratsalter ausgelassen
+- **WHEN** eine Ehe undatierte Kinder oder keinen Ehestart besitzt
+- **THEN** kann ihre Kinderzahl dennoch ausgewertet werden, sofern beide Ehepartner bekannt sind
 
 ### Requirement: Zeit bis zur Wiederheirat auswerten
 
-Das Tool SHALL für jede Person mit einer vorherigen Ehe, einem bekannten Todesdatum des vorherigen Ehepartners und einer folgenden datierten Eheschließung den zeitlichen Abstand zwischen dem Tod des vorherigen Ehepartners und dem Beginn der folgenden Ehe berechnen und als Histogramm darstellen. Teil-Datumsangaben MUST als Näherungen gekennzeichnet werden.
+Das Tool SHALL für jede Person mit einer vorherigen Ehe, einem bekannten Todesdatum des vorherigen Ehepartners und einer folgenden datierten Eheschließung den zeitlichen Abstand zwischen dem Tod des vorherigen Ehepartners und dem Beginn der folgenden Ehe berechnen und als Histogramm mit Einjahresintervallen darstellen. Teil-Datumsangaben MUST als Näherungen gekennzeichnet werden.
 
 #### Scenario: Vorheriger Ehepartner ist verstorben und Wiederheirat ist datiert
 
@@ -90,3 +110,64 @@ Das Statistik-Tool MUST dieselben gueltigen Teil-Kalenderdaten wie der Editor er
 #### Scenario: Gueltiger Schalttag
 - **WHEN** eine Person ein Geburtsdatum 2000-02-29 und ein auswertbares Todesdatum besitzt
 - **THEN** wird ihr Alter weiterhin ausgewertet
+### Requirement: Ehedauer, Anzahl und Auflösungsgründe darstellen
+
+Das Tool SHALL die Zahl erfasster Ehen pro Person einschließlich null, undatierter und abgeleiteter Ehen darstellen. Es SHALL Auflösungsgründe als Scheidungshinweis, wahrscheinlichen Tod oder unbekannt ausweisen. Die Ehedauer setzt einen auswertbaren Start und ein plausibel abgeleitetes Ende voraus.
+
+#### Scenario: Scheidungshinweis im Ehekommentar
+
+- **WHEN** ein Ehekommentar einen Scheidungshinweis enthält
+- **THEN** zählt die Ehe als Scheidungshinweis
+
+#### Scenario: Ein Todesfall erklärt das Eheende
+
+- **WHEN** ein Partner nach Ehestart stirbt und kein Scheidungshinweis oder eine frühere Folgeehe vorliegt
+- **THEN** zählt die Ehe als wahrscheinlicher Tod und ihre Dauer erscheint im Diagramm
+
+### Requirement: Namenshäufigkeiten und Geburtenabstände darstellen
+
+Der Bericht SHALL die bis zu 20 häufigsten Vor- und Nachnamen in zwei Diagrammen darstellen und jeden eingetragenen Namen als Ganzes zählen. Er SHALL Abstände zwischen aufeinanderfolgenden Geburten desselben erfassten Elternpaars in Sechsmonatsklassen darstellen. Teil-Datumsangaben SHALL als Näherungen ausgewiesen werden.
+
+#### Scenario: Ein Elternpaar hat mehrere Kinder
+
+- **WHEN** für ein Elternpaar alle n Geburtsdaten auswertbar sind
+- **THEN** trägt es n minus eins Abstände zum Histogramm bei
+- **AND** Kinder eines anderen Elternpaars zählen zu dessen eigener Folge
+
+#### Scenario: Reihenfolge ist wegen eines fehlenden Geburtsdatums offen
+
+- **WHEN** mindestens ein Kind des Elternpaars kein auswertbares Geburtsdatum hat
+- **THEN** trägt dieses Elternpaar keine Abstände bei
+
+### Requirement: Mittelwert und Median in Statistikdiagrammen anzeigen
+
+Der HTML-Bericht SHALL für Sterbealter, Kinderzahl pro Ehe, Heiratsalter, Ehedauer, Zeit bis zur Wiederheirat und Zeit zwischen Geburten je einen arithmetischen Mittelwert und Median anzeigen. Die Kennzahlen MUST auf denselben auswertbaren Beobachtungen wie die jeweilige Verteilung beruhen. Zeitangaben SHALL dieselben Einheiten wie das jeweilige Diagramm verwenden. Bei leeren Verteilungen SHALL eine verständliche Meldung anstelle numerischer Kennzahlen erscheinen.
+
+#### Scenario: Verteilung enthält Beobachtungen
+
+- **WHEN** eine der sechs Verteilungen auswertbare Werte enthält
+- **THEN** zeigt der Bericht deren Durchschnitt und Median mit einer Dezimalstelle an
+
+#### Scenario: Verteilung enthält eine gerade Anzahl von Beobachtungen
+
+- **WHEN** eine Verteilung eine gerade Zahl sortierter Beobachtungen enthält
+- **THEN** ist der Median der Mittelwert der zwei mittleren Werte
+
+#### Scenario: Verteilung ist leer
+
+- **WHEN** für ein Diagramm keine auswertbaren Werte existieren
+- **THEN** zeigt der Bericht an, dass Durchschnitt und Median nicht verfügbar sind
+
+### Requirement: Sterbealter ab zehn Jahren separat zusammenfassen
+
+Das Statistikdiagramm zum Alter beim Tod SHALL zusätzlich Durchschnitt und Median für Personen anzeigen, deren auswertbares Sterbealter mindestens zehn Jahre beträgt. Personen mit einem Sterbealter unter zehn Jahren SHALL in dieser ergänzenden Kennzahl nicht berücksichtigt werden. Das vorhandene Sterbealterdiagramm und dessen vollständige Verteilung bleiben erhalten.
+
+#### Scenario: Kindersterblichkeit wird in einer ergänzenden Kennzahl ausgelassen
+
+- **WHEN** die Auswertung Sterbealter unter zehn Jahren und Sterbealter ab zehn Jahren enthält
+- **THEN** zeigt das Diagramm zusätzlich Durchschnitt und Median nur für die Werte ab zehn Jahren
+
+#### Scenario: Keine Person erreicht zehn Jahre
+
+- **WHEN** kein auswertbares Sterbealter mindestens zehn Jahre beträgt
+- **THEN** zeigt die ergänzende Kennzahl an, dass Durchschnitt und Median nicht verfügbar sind

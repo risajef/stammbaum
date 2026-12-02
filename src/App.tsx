@@ -38,26 +38,36 @@ import {
   createFamilyTreeProjector,
   findCollapsibleChildGroup,
   findCommonChildren,
+  marriageLayoutHandleIds,
+  projectMarriageLayout,
   projectFamilyTree,
+  projectFamilyTreeWithSpousesUnderParents,
   type ChildGroup,
   type GraphSelection,
+  type MarriageLayoutProgress,
+  type MarriageLayoutProjection,
 } from './graph/graph-projection'
 import { getPersonGenerations } from './graph/family-layout'
 import {
   filterFamilyTreeDocument,
+  findConnectedComponents,
   findDuplicatePersonPairs,
+  findPersonIdsWithoutExactlyTwoParents,
   findPersonSearchMatches,
   type BloodlineMode,
   type GraphViewOptions,
 } from './graph/graph-view'
 import {
   classifyRelationshipConnection,
+  relationshipHandleIds,
   type RelationshipConnectionDraft,
 } from './graph/relationship-connection'
-import PersonNode from './components/PersonNode'
+import PersonNode, { createPersonColors, PersonNodeAppearanceContext, type PersonColorMode } from './components/PersonNode'
+import AncestorCompleteness from './components/AncestorCompleteness'
 import ChildGroupNode from './components/ChildGroupNode'
 import DuplicatePairsPanel from './components/DuplicatePairsPanel'
 import ForceTreeView from './components/ForceTreeView'
+import MarriageLayoutView from './components/MarriageLayoutView'
 import PersonInspector from './components/PersonInspector'
 import RelationshipInspector, {
   type RelationshipFormDraft,
@@ -76,7 +86,7 @@ const nodeTypes = { person: PersonNode, 'child-group': ChildGroupNode }
 const proOptions = { hideAttribution: true }
 
 type ConnectionDraft = RelationshipConnectionDraft
-type ViewMode = 'overview' | 'force'
+type ViewMode = 'overview' | 'force' | 'marriage' | 'parents'
 
 interface AppliedBloodlineFilter {
   mode: BloodlineMode
@@ -200,7 +210,20 @@ function App() {
   const [forcePositions, setForcePositions] = useState<Map<string, Position>>(
     () => new Map(),
   )
+  const [marriagePositions, setMarriagePositions] = useState<Map<string, Position>>(
+    () => new Map(),
+  )
+  const [parentsLayoutPositions, setParentsLayoutPositions] = useState<Map<string, Position>>(
+    () => new Map(),
+  )
+  const [showDuplicates, setShowDuplicates] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('overview')
+  const [personColorMode, setPersonColorMode] = useState<PersonColorMode>('gender')
+  const [marriageProjection, setMarriageProjection] =
+    useState<MarriageLayoutProjection | null>(null)
+  const [marriageLayoutProgress, setMarriageLayoutProgress] =
+    useState<MarriageLayoutProgress | null>(null)
+  const [marriageLayoutError, setMarriageLayoutError] = useState<string | null>(null)
   const [fitViewRequest, setFitViewRequest] = useState(0)
   const [personToCenter, setPersonToCenter] = useState<string | null>(null)
   const [focusPersonId, setFocusPersonId] = useState<string | null>(null)
@@ -212,12 +235,39 @@ function App() {
   const [appliedBloodlineFilter, setAppliedBloodlineFilter] =
     useState<AppliedBloodlineFilter | null>(null)
   const [hideLeaves, setHideLeaves] = useState(false)
+  const [highlightParentCount, setHighlightParentCount] = useState(false)
+  const [selectedOriginPlace, setSelectedOriginPlace] = useState('')
+  const [componentAnchorPersonId, setComponentAnchorPersonId] = useState('')
   const [unfilteredPersonIds, setUnfilteredPersonIds] = useState<Set<string>>(
     () => new Set(),
   )
   const searchCursorRef = useRef(-1)
   const flowSurfaceRef = useRef<HTMLDivElement>(null)
   const bloodlineMode = appliedBloodlineFilter?.mode ?? null
+  const personColors = useMemo(
+    () => createPersonColors(document.persons, personColorMode),
+    [document.persons, personColorMode],
+  )
+  const parentCountHighlights = useMemo(
+    () => highlightParentCount ? findPersonIdsWithoutExactlyTwoParents(document) : undefined,
+    [document, highlightParentCount],
+  )
+  const originPlaces = useMemo(
+    () => [...new Set(document.persons.map((person) => person.originPlace?.trim() ?? '').filter(Boolean))]
+      .sort((first, second) => first.localeCompare(second, 'de-CH')),
+    [document.persons],
+  )
+  const originPlace = originPlaces.includes(selectedOriginPlace) ? selectedOriginPlace : ''
+  const components = useMemo(() => {
+    const stefan = document.persons.find(({ firstName, lastName }) =>
+      firstName.trim().toLowerCase() === 'stefan' && lastName.trim().toLowerCase() === 'weber',
+    )
+    return findConnectedComponents(document, stefan?.id)
+  }, [document])
+  const componentIndex = componentAnchorPersonId
+    ? components.findIndex(({ personIds }) => personIds.includes(componentAnchorPersonId))
+    : -1
+  const selectedComponent = components[componentIndex]
 
   const viewOptions = useMemo<GraphViewOptions>(
     () => ({
@@ -226,6 +276,8 @@ function App() {
       distance: isLocalView ? localDistance : null,
       bloodlineMode,
       hideLeaves,
+      originPlace,
+      componentPersonIds: selectedComponent?.personIds,
       unfilteredPersonIds: [...unfilteredPersonIds].sort(),
     }),
     [
@@ -235,6 +287,8 @@ function App() {
       isLocalView,
       localAnchorId,
       localDistance,
+      originPlace,
+      selectedComponent,
       unfilteredPersonIds,
     ],
   )
@@ -270,10 +324,74 @@ function App() {
     () => projectView(selection, viewChanged ? emptyPositionOverrides : temporaryPositions),
     [projectView, selection, viewChanged, emptyPositionOverrides, temporaryPositions],
   )
-  const visibleProjectionIds = useMemo(
-    () => new Set(projection.nodes.map((node) => node.id)),
-    [projection.nodes],
+  const parentsProjection = useMemo(
+    () => viewMode === 'parents'
+      ? projectFamilyTreeWithSpousesUnderParents(
+          document,
+          selection,
+          viewChanged ? emptyPositionOverrides : parentsLayoutPositions,
+          viewOptions,
+          activeChildGroups,
+        )
+      : null,
+    [
+      activeChildGroups,
+      document,
+      emptyPositionOverrides,
+      parentsLayoutPositions,
+      selection,
+      viewChanged,
+      viewMode,
+      viewOptions,
+    ],
   )
+  const activeProjection = parentsProjection ?? projection
+  const visibleProjectionIds = useMemo(
+    () => new Set(activeProjection.nodes.map((node) => node.id)),
+    [activeProjection.nodes],
+  )
+  const marriageLayoutProgressPercentage = marriageLayoutProgress
+    ? marriageLayoutProgress.candidatesTotal === 0
+      ? 100
+      : Math.round(
+          marriageLayoutProgress.candidatesChecked /
+            marriageLayoutProgress.candidatesTotal * 100,
+        )
+    : 0
+
+  useEffect(() => {
+    if (viewMode !== 'marriage') {
+      setMarriageProjection(null)
+      setMarriageLayoutProgress(null)
+      setMarriageLayoutError(null)
+      return
+    }
+
+    const controller = new AbortController()
+    setMarriageProjection(null)
+    setMarriageLayoutProgress(null)
+    setMarriageLayoutError(null)
+    void projectMarriageLayout(
+      document,
+      viewOptions,
+      activeChildGroups,
+      controller.signal,
+      setMarriageLayoutProgress,
+      (nextProjection) => setMarriageProjection(nextProjection),
+    ).then((result) => {
+      if (!result || controller.signal.aborted) return
+      setMarriageProjection(result)
+      setMarriageLayoutProgress(null)
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setMarriageLayoutProgress(null)
+      setMarriageLayoutError(
+        error instanceof Error ? error.message : 'Eheansicht konnte nicht berechnet werden.',
+      )
+    })
+
+    return () => controller.abort()
+  }, [activeChildGroups, document, viewMode, viewOptions])
 
   useEffect(() => {
     setForcePositions((current) => {
@@ -293,6 +411,7 @@ function App() {
 
     setTemporaryPositions(new Map())
     setForcePositions(new Map())
+    setMarriagePositions(new Map())
     setFitViewRequest((current) => current + 1)
   }, [viewOptionsKey])
 
@@ -300,6 +419,18 @@ function App() {
     selection?.type === 'person'
       ? document.persons.find((person) => person.id === selection.id) ?? null
       : null
+  const personNodeAppearance = useMemo(() => {
+    const value = personColors.mode === 'gender'
+      ? undefined
+      : selectedPerson?.[personColors.mode]?.trim()
+    return {
+      personColors,
+      parentCountHighlights,
+      categoryHighlight: selectedPerson && value
+        ? { personId: selectedPerson.id, value }
+        : undefined,
+    }
+  }, [personColors, parentCountHighlights, selectedPerson])
   const selectedRelationship =
     selection?.type === 'relationship'
       ? document.relationships.find((relationship) => relationship.id === selection.id) ?? null
@@ -484,6 +615,8 @@ function App() {
       setLocalDistance(1)
       setAppliedBloodlineFilter(null)
       setHideLeaves(false)
+      setSelectedOriginPlace('')
+      setComponentAnchorPersonId('')
     }
 
     const containingGroup = activeChildGroups.find((group) => group.childIds.includes(personId))
@@ -503,6 +636,10 @@ function App() {
     setSelection({ type: 'person', id: personId })
     setFocusPersonId(personId)
     setFocusRequest((current) => current + 1)
+  }
+
+  const handleAncestorCompletenessNavigation = (personId: string) => {
+    handlePersonNavigation(personId, { bypassMerge: true })
   }
 
   const handleDuplicatePersonNavigation = (personId: string) => {
@@ -546,8 +683,13 @@ function App() {
   }
 
   const handleViewModeChange = (nextMode: ViewMode) => {
+    if (nextMode !== viewMode && (nextMode === 'parents' || viewMode === 'parents')) {
+      setTemporaryPositions(new Map())
+      setParentsLayoutPositions(new Map())
+      setFitViewRequest((current) => current + 1)
+    }
     setViewMode(nextMode)
-    if (nextMode === 'force') {
+    if (nextMode !== 'overview') {
       setMergeSourceId(null)
       setIsCreatingPerson(false)
       setConnectionDraft(null)
@@ -562,7 +704,24 @@ function App() {
     })
   }, [])
 
+  const handleMarriagePositionChange = useCallback((nodeId: string, position: Position) => {
+    setMarriagePositions((current) => {
+      const next = new Map(current)
+      next.set(nodeId, position)
+      return next
+    })
+  }, [])
+
+  const handleParentsLayoutPositionChange = useCallback((nodeId: string, position: Position) => {
+    setParentsLayoutPositions((current) => {
+      const next = new Map(current)
+      next.set(nodeId, position)
+      return next
+    })
+  }, [])
+
   const resetViewState = () => {
+    setShowDuplicates(false)
     setFocusPersonId(null)
     setFocusRequest(0)
     setSearchQuery('')
@@ -572,6 +731,8 @@ function App() {
     setLocalDistance(1)
     setAppliedBloodlineFilter(null)
     setHideLeaves(false)
+    setSelectedOriginPlace('')
+    setComponentAnchorPersonId('')
   }
 
   const handleNodesChange = (changes: NodeChange[]) => {
@@ -589,8 +750,32 @@ function App() {
       return next
     })
   }
+  const classifyCurrentConnection = (connection: {
+    source: string
+    target: string
+    sourceHandle?: string | null
+    targetHandle?: string | null
+  }) => {
+    const isMarriageHandle = (handleId: string | null | undefined) =>
+      handleId === marriageLayoutHandleIds.personMarriageLeft ||
+      handleId === marriageLayoutHandleIds.personMarriageRight
+    const normalizedConnection = viewMode === 'marriage' || viewMode === 'parents'
+      ? {
+          ...connection,
+          sourceHandle: isMarriageHandle(connection.sourceHandle)
+            ? relationshipHandleIds.marriageSide
+            : connection.sourceHandle,
+          targetHandle: isMarriageHandle(connection.targetHandle)
+            ? relationshipHandleIds.marriageSide
+            : connection.targetHandle,
+        }
+      : connection
+
+    return classifyRelationshipConnection(document, normalizedConnection)
+  }
+
   const handleConnect = (connection: Connection) => {
-    const classifiedConnection = classifyRelationshipConnection(document, connection)
+    const classifiedConnection = classifyCurrentConnection(connection)
     if (!classifiedConnection.ok) {
       setWorkflowError(classifiedConnection.error.message)
       return
@@ -601,6 +786,41 @@ function App() {
     setSelection(undefined)
     setConnectionDraft(classifiedConnection.value)
     setWorkflowError(null)
+  }
+
+  const handleMarriageNodeClick = (
+    node: MarriageLayoutProjection['nodes'][number],
+  ) => {
+    if (node.type === 'child-group') {
+      setIsCreatingPerson(false)
+      setMergeSourceId(null)
+      setConnectionDraft(null)
+      setSelection({ type: 'child-group', id: node.id })
+      return
+    }
+
+    if ('marriageId' in node.data) {
+      const marriageId = node.data.marriageId
+      if (typeof marriageId !== 'string') return
+      setIsCreatingPerson(false)
+      setMergeSourceId(null)
+      setConnectionDraft(null)
+      setSelection({ type: 'relationship', id: marriageId })
+      return
+    }
+
+    if (!('personId' in node.data)) return
+
+    if (mergeSourceId) {
+      handleMergeCandidate(node.data.personId)
+      return
+    }
+
+    setIsCreatingPerson(false)
+    setConnectionDraft(null)
+    searchCursorRef.current = searchMatches.findIndex((person) => person.id === node.id)
+    if (isLocalView) setLocalAnchorId(node.id)
+    setSelection({ type: 'person', id: node.id })
   }
 
   const handlePersonSave = (draft: PersonDraft): DomainError | null => {
@@ -797,13 +1017,15 @@ function App() {
   }
 
   const visiblePersonCount = projection.nodes.filter((node) => node.type === 'person').length
-  const hasActiveViewFilters = isLocalView || bloodlineMode !== null || hideLeaves
+  const hasActiveViewFilters =
+    isLocalView || bloodlineMode !== null || hideLeaves || Boolean(originPlace || selectedComponent)
 
   const clearTransientState = () => {
     setSelection(undefined)
     setMergeSourceId(null)
     setIsCreatingPerson(false)
     setConnectionDraft(null)
+    setMarriagePositions(new Map())
   }
 
   const canReplaceDocument = () =>
@@ -1042,7 +1264,11 @@ function App() {
           <div className="canvas-heading">
             <div>
               <p className="section-label">
-                {viewMode === 'force' ? 'Federungsansicht' : 'Übersicht'}
+                {viewMode === 'force'
+                  ? 'Federungsansicht'
+                  : viewMode === 'marriage'
+                    ? 'Eheansicht'
+                    : viewMode === 'parents' ? 'Elternlayout' : 'Übersicht'}
               </p>
               <p className="canvas-caption">
                 {document.persons.length === 0
@@ -1074,6 +1300,26 @@ function App() {
                 >
                   Federung
                 </button>
+                <button
+                  aria-label="Eheansicht"
+                  aria-pressed={viewMode === 'marriage'}
+                  className={`toolbar-button${viewMode === 'marriage' ? ' toolbar-button--active' : ''}`}
+                  title="Bearbeitbare Ansicht mit einem Knoten pro Ehe"
+                  type="button"
+                  onClick={() => handleViewModeChange('marriage')}
+                >
+                  Ehen
+                </button>
+                <button
+                  aria-label="Eheleute unter ihren Eltern"
+                  aria-pressed={viewMode === 'parents'}
+                  className={`toolbar-button${viewMode === 'parents' ? ' toolbar-button--active' : ''}`}
+                  title="Bearbeitbares Layout mit Eheleuten unter ihren jeweiligen Eltern"
+                  type="button"
+                  onClick={() => handleViewModeChange('parents')}
+                >
+                  Eltern
+                </button>
               </div>
               <button
                 aria-label="Person anlegen"
@@ -1101,7 +1347,7 @@ function App() {
                 <span>Suche</span>
                 <input
                   aria-label="Personensuche"
-                  placeholder="Name suchen"
+                  placeholder="Name, Ortschaft oder Beruf"
                   type="search"
                   value={searchQuery}
                   onChange={(event) => {
@@ -1113,7 +1359,7 @@ function App() {
               <div className="search-navigation">
                 <button
                   aria-label="Vorheriger Treffer"
-                  className="search-navigation-button"
+                  className="view-navigation-button"
                   disabled={searchMatches.length === 0}
                   title="Vorheriger Treffer"
                   type="button"
@@ -1126,7 +1372,7 @@ function App() {
                 </span>
                 <button
                   aria-label="Nächster Treffer"
-                  className="search-navigation-button"
+                  className="view-navigation-button"
                   disabled={searchMatches.length === 0}
                   title="Nächster Treffer"
                   type="button"
@@ -1137,6 +1383,67 @@ function App() {
               </div>
             </div>
             <div className="view-filters">
+              <div className="view-component-group">
+                <div className="view-field view-field--component">
+                  <label htmlFor="tree-component">Komponente</label>
+                  <select
+                    id="tree-component"
+                    disabled={components.length === 0}
+                    value={selectedComponent?.representative.id ?? ''}
+                    onChange={(event) => setComponentAnchorPersonId(event.target.value)}
+                  >
+                    <option value="">Alle Komponenten</option>
+                    {components.map(({ representative, personIds }) => (
+                      <option key={representative.id} value={representative.id}>
+                        {`${representative.firstName} ${representative.lastName} · ${personIds.length} ${personIds.length === 1 ? 'Person' : 'Personen'}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  aria-label="Vorherige Komponente"
+                  className="view-navigation-button"
+                  disabled={componentIndex < 0}
+                  title="Vorherige Komponente"
+                  type="button"
+                  onClick={() => setComponentAnchorPersonId(components[componentIndex - 1]?.representative.id ?? '')}
+                >
+                  ‹
+                </button>
+                <button
+                  aria-label="Nächste Komponente"
+                  className="view-navigation-button"
+                  disabled={componentIndex >= components.length - 1}
+                  title="Nächste Komponente"
+                  type="button"
+                  onClick={() => setComponentAnchorPersonId(components[componentIndex + 1].representative.id)}
+                >
+                  ›
+                </button>
+              </div>
+              <label className="view-field view-field--origin-place">
+                <span>Ortschaft</span>
+                <select
+                  disabled={originPlaces.length === 0}
+                  value={originPlace}
+                  onChange={(event) => setSelectedOriginPlace(event.target.value)}
+                >
+                  <option value="">Alle Ortschaften</option>
+                  {originPlaces.map((place) => <option key={place} value={place}>{place}</option>)}
+                </select>
+              </label>
+              <div className="view-field">
+                <label htmlFor="person-color-mode">Färbe nach</label>
+                <select
+                  id="person-color-mode"
+                  value={personColorMode}
+                  onChange={(event) => setPersonColorMode(event.target.value as PersonColorMode)}
+                >
+                  <option value="gender">Geschlecht</option>
+                  <option value="originPlace">Ortschaft</option>
+                  <option value="occupation">Beruf</option>
+                </select>
+              </div>
               <label className="view-toggle">
                 <input
                   aria-label="Lokale Ansicht"
@@ -1228,17 +1535,95 @@ function App() {
                 />
                 <span>Leafs ausblenden</span>
               </label>
+              <label className="view-toggle">
+                <input
+                  checked={highlightParentCount}
+                  type="checkbox"
+                  onChange={(event) => setHighlightParentCount(event.target.checked)}
+                />
+                <span>Personen ohne genau zwei Eltern hervorheben</span>
+              </label>
             </div>
           </div>
+          {appliedBloodlineFilter?.mode === 'direct-ancestors' && (
+            <AncestorCompleteness
+              document={document}
+              anchorId={appliedBloodlineFilter.anchorPersonId}
+              onPersonClick={handleAncestorCompletenessNavigation}
+            />
+          )}
           <div
             ref={flowSurfaceRef}
-            className={`flow-surface${viewMode === 'force' ? ' flow-surface--force' : ''}`}
+            className={`flow-surface${viewMode === 'force' ? ' flow-surface--force' : ''}${
+              viewMode === 'marriage' || viewMode === 'parents'
+                ? ' flow-surface--marriage'
+                : ''
+            }`}
           >
-            {viewMode === 'force' ? (
+            <PersonNodeAppearanceContext value={personNodeAppearance}>{viewMode === 'force' ? (
               <ForceTreeView
                 projection={projection}
                 positionOverrides={viewChanged ? emptyPositionOverrides : forcePositions}
                 onManualPositionChange={handleForcePositionChange}
+                focusPersonId={focusPersonId}
+                focusRequest={focusRequest}
+                fitViewRequest={fitViewRequest}
+              />
+            ) : viewMode === 'marriage' ? marriageProjection ? (
+              <MarriageLayoutView
+                projection={marriageProjection}
+                selection={selection}
+                positionOverrides={marriagePositions}
+                onPositionChange={handleMarriagePositionChange}
+                onNodeClick={handleMarriageNodeClick}
+                onRelationshipClick={(relationshipId) => {
+                  setIsCreatingPerson(false)
+                  setMergeSourceId(null)
+                  setConnectionDraft(null)
+                  setSelection({ type: 'relationship', id: relationshipId })
+                }}
+                onPaneClick={() => {
+                  setIsCreatingPerson(false)
+                  setMergeSourceId(null)
+                  setConnectionDraft(null)
+                  setSelection(undefined)
+                }}
+                onConnect={handleConnect}
+                isValidConnection={(connection) => classifyCurrentConnection(connection).ok}
+                focusPersonId={focusPersonId}
+                focusRequest={focusRequest}
+                fitViewRequest={fitViewRequest}
+              />
+            ) : (
+              <div
+                className="marriage-layout-status"
+                role={marriageLayoutError ? 'alert' : 'status'}
+              >
+                {marriageLayoutError
+                  ? `Eheansicht konnte nicht berechnet werden: ${marriageLayoutError}`
+                  : 'Eheansicht wird angeordnet …'}
+              </div>
+            ) : viewMode === 'parents' && parentsProjection ? (
+              <MarriageLayoutView
+                projection={parentsProjection}
+                selection={selection}
+                positionOverrides={parentsLayoutPositions}
+                onPositionChange={handleParentsLayoutPositionChange}
+                onNodeClick={handleMarriageNodeClick}
+                onRelationshipClick={(relationshipId) => {
+                  setIsCreatingPerson(false)
+                  setMergeSourceId(null)
+                  setConnectionDraft(null)
+                  setSelection({ type: 'relationship', id: relationshipId })
+                }}
+                onPaneClick={() => {
+                  setIsCreatingPerson(false)
+                  setMergeSourceId(null)
+                  setConnectionDraft(null)
+                  setSelection(undefined)
+                }}
+                onConnect={handleConnect}
+                isValidConnection={(connection) => classifyCurrentConnection(connection).ok}
                 focusPersonId={focusPersonId}
                 focusRequest={focusRequest}
                 fitViewRequest={fitViewRequest}
@@ -1292,9 +1677,7 @@ function App() {
                 setSelection(undefined)
               }}
               onConnect={handleConnect}
-              isValidConnection={(connection) =>
-                classifyRelationshipConnection(document, connection).ok
-              }
+              isValidConnection={(connection) => classifyCurrentConnection(connection).ok}
               proOptions={proOptions}
             >
               <FitViewOnRequest request={fitViewRequest} />
@@ -1307,7 +1690,43 @@ function App() {
               <Background color="#d9d0c2" gap={24} size={1} />
               <Controls showInteractive={false} position="bottom-left" />
             </ReactFlow>
-            )}
+            )}</PersonNodeAppearanceContext>
+            {viewMode === 'marriage' && marriageProjection &&
+              (marriageLayoutProgress || marriageLayoutError) && (
+                <div
+                  className={`marriage-optimization-status${
+                    marriageLayoutError ? ' marriage-optimization-status--error' : ''
+                  }`}
+                  role={marriageLayoutError ? 'alert' : 'status'}
+                >
+                  {marriageLayoutError
+                    ? `Optimierung angehalten: ${marriageLayoutError}`
+                    : marriageLayoutProgress ? (
+                      <>
+                        <span>
+                          Runde {marriageLayoutProgress.round} ·{' '}
+                          {marriageLayoutProgress.candidatesChecked}/
+                          {marriageLayoutProgress.candidatesTotal} ·{' '}
+                          {Math.round(marriageLayoutProgress.edgeLength).toLocaleString('de-CH')} px
+                        </span>
+                        <div
+                          className="marriage-layout-progress"
+                          role="progressbar"
+                          aria-label="Fortschritt der Greedy-Optimierung"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={marriageLayoutProgressPercentage}
+                          aria-valuetext={`Runde ${marriageLayoutProgress.round}, Ehe ${marriageLayoutProgress.marriageIndex} von ${marriageLayoutProgress.marriageCount}, ${marriageLayoutProgress.candidatesChecked} von ${marriageLayoutProgress.candidatesTotal} Geschwisterverschiebungen geprüft, Kantenlängensumme ${Math.round(marriageLayoutProgress.edgeLength)} Pixel`}
+                        >
+                          <span
+                            className="marriage-layout-progress-fill"
+                            style={{ width: `${marriageLayoutProgressPercentage}%` }}
+                          />
+                        </div>
+                      </>
+                    ) : null}
+                </div>
+              )}
             {visiblePersonCount === 0 && (
               <div className="empty-canvas" aria-live="polite">
                 <div className="empty-canvas-icon" aria-hidden="true">
@@ -1378,8 +1797,9 @@ function App() {
         </aside>
 
         <DuplicatePairsPanel
-          pairs={duplicatePairs}
-          persons={document.persons}
+          document={document}
+          isExpanded={showDuplicates}
+          onToggle={() => setShowDuplicates((expanded) => !expanded)}
           onPersonClick={handleDuplicatePersonNavigation}
         />
       </div>

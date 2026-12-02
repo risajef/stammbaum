@@ -41,6 +41,7 @@ function PersonInspector({
 }: PersonInspectorProps) {
   const [values, setValues] = useState(() => valuesFromPerson(person))
   const [error, setError] = useState<DomainError | null>(null)
+  const occupation = person?.occupation?.trim()
 
   useEffect(() => {
     setValues(valuesFromPerson(person))
@@ -161,6 +162,13 @@ function PersonInspector({
             {inputError('deathYear') && <small className="field-error">{inputError('deathYear')}</small>}
           </label>
         </div>
+
+        {occupation && (
+          <div className="form-field">
+            <span>Beruf</span>
+            <span>{occupation}</span>
+          </div>
+        )}
 
         <label className="form-field">
           <span>Kommentar</span>

@@ -24,6 +24,7 @@ done
 
 grep -Fq 'Clarification gate' "$root_dir/WORKFLOW.md"
 grep -Fq 'Red, Green, Refactor' "$root_dir/WORKFLOW.md"
+grep -Fq 'Commit each completed OpenSpec change in its own Git commit' "$root_dir/WORKFLOW.md"
 grep -Fq 'schema: spec-driven' "$root_dir/openspec/config.yaml"
 
 printf 'AI workflow contract is present.\n'

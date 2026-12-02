@@ -198,6 +198,37 @@ relationships:
     await expect(page.getByText('Ungespeichert')).not.toBeVisible()
   })
 
+  test('wechselt zwischen Komponenten und zeigt die Auswahl in der Federungsansicht', async ({ page }) => {
+    await page.goto('/')
+    const persons = [
+      { id: 'anna', firstName: 'Anna', gender: 'woman' },
+      { id: '1963M', firstName: 'Stefan', gender: 'man' },
+      { id: 'eva', firstName: 'Eva', gender: null },
+    ].map((person) => ({
+      ...person, lastName: 'Weber', birthYear: null, deathYear: null, position: null,
+    }))
+    const relationships = [{
+      id: 'anna-stefan', type: 'marriage', fromId: 'anna', toId: '1963M', status: 'explicit', sourceUrl: null,
+    }]
+    const yaml = JSON.stringify({ schemaVersion: 1, persons, relationships })
+    await openFile(page, { name: 'komponenten.yaml', buffer: Buffer.from(yaml) })
+    const nodes = page.locator('.person-node')
+    const component = page.getByRole('combobox', { name: 'Komponente' })
+    const next = page.getByRole('button', { name: 'Nächste Komponente' })
+    await expect(nodes).toHaveCount(3)
+
+    await next.click()
+    await expect(component).toHaveValue('1963M')
+    await expect(nodes).toHaveCount(2)
+    await expect(nodes.filter({ hasText: 'Stefan Weber' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Federungsansicht' }).click()
+    await next.click()
+    await expect(nodes).toHaveCount(1)
+    await expect(nodes.filter({ hasText: 'Eva Weber' })).toBeVisible()
+    await expect(next).toBeDisabled()
+  })
+
   test('erhält Teil-Datumswerte beim Export und Import', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Person anlegen' }).click()

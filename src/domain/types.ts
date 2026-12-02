@@ -24,6 +24,8 @@ export interface Person {
   deathYear: DateValue | null
   position: Position | null
   comment?: string | null
+  originPlace?: string | null
+  occupation?: string | null
 }
 
 export interface RelationshipInference {
