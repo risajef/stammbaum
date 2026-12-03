@@ -1452,8 +1452,17 @@ button {
   cursor: pointer;
 }
 
+.ancestor-completeness-track > button.ancestor-completeness-slot--repeated {
+  background: var(--coral);
+  box-shadow: inset -1px 0 #ffffffa6, inset 0 0 0 1px var(--coral-dark);
+}
+
 .ancestor-completeness-track > button:hover {
   background: #1d4ed8;
+}
+
+.ancestor-completeness-track > button.ancestor-completeness-slot--repeated:hover {
+  background: var(--coral-dark);
 }
 
 .ancestor-completeness-track > button:focus-visible {

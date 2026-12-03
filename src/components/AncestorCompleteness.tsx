@@ -49,11 +49,13 @@ export default function AncestorCompleteness({ document, anchorId, onPersonClick
                 </div>
                 <div className="ancestor-completeness-track" role="group" aria-label="Belegte und freie Vorfahrenplätze">
                   {slots.map(({ person, start, width }, slotIndex) => {
-                    const label = personName(person) + ((occurrences.get(person.id) ?? 0) > 1 ? ' (mehrfach im Stammbaum)' : '')
+                    const isRepeated = (occurrences.get(person.id) ?? 0) > 1
+                    const label = personName(person) + (isRepeated ? ' (mehrfach im Stammbaum)' : '')
                     return (
                       <button
                         key={slotIndex}
                         type="button"
+                        className={isRepeated ? 'ancestor-completeness-slot--repeated' : undefined}
                         aria-label={label}
                         title={label}
                         onClick={() => onPersonClick(person.id)}
