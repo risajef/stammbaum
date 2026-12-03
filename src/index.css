@@ -1465,6 +1465,10 @@ button {
   background: var(--coral-dark);
 }
 
+.ancestor-completeness-track > button.ancestor-completeness-slot--selected {
+  box-shadow: inset -1px 0 #ffffffa6, inset 0 0 0 2px #172033;
+}
+
 .ancestor-completeness-track > button:focus-visible {
   z-index: 1;
   outline: 2px solid #172033;

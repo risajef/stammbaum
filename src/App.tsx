@@ -1639,6 +1639,7 @@ function App() {
             <AncestorCompleteness
               document={document}
               anchorId={appliedBloodlineFilter.anchorPersonId}
+              selectedPersonId={selectedPerson?.id ?? null}
               onPersonClick={handleAncestorCompletenessNavigation}
             />
           )}

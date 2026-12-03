@@ -14,9 +14,10 @@ const completenessPercent = (count: number, capacity: bigint) => {
   return `${formatPercent.format(percent)} %`
 }
 
-export default function AncestorCompleteness({ document, anchorId, onPersonClick }: {
+export default function AncestorCompleteness({ document, anchorId, selectedPersonId, onPersonClick }: {
   document: FamilyTreeDocument
   anchorId: string
+  selectedPersonId?: string | null
   onPersonClick: (personId: string) => void
 }) {
   const completeness = useMemo(() => getAncestorCompleteness(document, anchorId), [document, anchorId])
@@ -50,12 +51,17 @@ export default function AncestorCompleteness({ document, anchorId, onPersonClick
                 <div className="ancestor-completeness-track" role="group" aria-label="Belegte und freie Vorfahrenplätze">
                   {slots.map(({ person, start, width }, slotIndex) => {
                     const isRepeated = (occurrences.get(person.id) ?? 0) > 1
+                    const isSelected = person.id === selectedPersonId
                     const label = personName(person) + (isRepeated ? ' (mehrfach im Stammbaum)' : '')
+                    const className = [
+                      isRepeated && 'ancestor-completeness-slot--repeated',
+                      isSelected && 'ancestor-completeness-slot--selected',
+                    ].filter(Boolean).join(' ')
                     return (
                       <button
                         key={slotIndex}
                         type="button"
-                        className={isRepeated ? 'ancestor-completeness-slot--repeated' : undefined}
+                        className={className || undefined}
                         aria-label={label}
                         title={label}
                         onClick={() => onPersonClick(person.id)}
