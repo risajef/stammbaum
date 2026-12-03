@@ -834,3 +834,35 @@ The system SHALL allow optional `originPlace` and `occupation` properties on peo
 - **GIVEN** a schema-version-1 YAML document omits both properties
 - **WHEN** the user imports the document
 - **THEN** the document is accepted
+
+### Requirement: Aktuelle YAML-Datei aktualisieren
+
+Die Arbeitsfläche MUST eine Aktion „Aktualisieren“ anbieten, sobald eine einzelne YAML-Datei geöffnet oder gespeichert ist. Mit einem verfügbaren Dateihandle MUST die Aktion dieselbe Datei erneut lesen. Ohne Dateihandle MUST sie einen Dateidialog öffnen und nur eine Auswahl mit demselben Dateinamen akzeptieren. Für ein neues oder noch nicht gespeichertes fusioniertes Dokument MUST die Aktion deaktiviert sein.
+
+Bei ungespeicherten Änderungen MUST vor dem erneuten Lesen die bestehende Bestätigung zum Verwerfen angezeigt werden. Bei Ablehnung, Abbruch der Dateiauswahl, einem anderen Dateinamen oder einem Lese-, Parse- oder Validierungsfehler MUST das bisherige Dokument erhalten bleiben. Für einen anderen Dateinamen sowie Lese-, Parse- und Validierungsfehler MUST eine verständliche Fehlermeldung angezeigt werden.
+
+#### Scenario: Geöffnete Datei über ihren Handle erneut lesen
+
+- **GIVEN** eine einzelne Datei wurde über einen Dateihandle geöffnet und extern geändert
+- **WHEN** die Benutzerin „Aktualisieren“ auslöst
+- **THEN** liest die Anwendung denselben Handle erneut und übernimmt das gültige Dokument
+
+#### Scenario: Upload-Fallback wählt dieselbe benannte Datei erneut aus
+
+- **GIVEN** eine einzelne Datei wurde ohne Dateihandle geöffnet
+- **WHEN** die Benutzerin „Aktualisieren“ auslöst und im Dateidialog erneut denselben Dateinamen auswählt
+- **THEN** übernimmt die Anwendung das gültige Dokument
+- **WHEN** stattdessen ein anderer Dateiname gewählt wird
+- **THEN** bleibt das bisherige Dokument erhalten und ein verständlicher Fehler erscheint
+
+#### Scenario: Ungespeicherte Änderungen vor dem Aktualisieren schützen
+
+- **GIVEN** das aktuelle Dokument enthält ungespeicherte Änderungen
+- **WHEN** die Benutzerin die Verwerfen-Bestätigung ablehnt
+- **THEN** wird die Datei nicht neu gelesen und das Dokument bleibt unverändert
+
+#### Scenario: Ungültige Aktualisierung ersetzt das Dokument nicht
+
+- **GIVEN** die ausgewählte Datei kann nicht gelesen, geparst oder validiert werden
+- **WHEN** die Aktualisierung abgeschlossen wird
+- **THEN** bleiben das aktuelle Dokument und seine Ansicht erhalten und die Anwendung zeigt einen Fehler

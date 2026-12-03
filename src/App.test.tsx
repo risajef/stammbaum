@@ -161,6 +161,54 @@ const loadedCanvas = async (filename: string) => {
   await waitFor(() => expect(document.querySelector('.person-node')).toBeInTheDocument())
 }
 
+const refreshTreeYaml = (includeGrandparent: boolean) => `schemaVersion: 1
+persons:
+  - id: anchor
+    firstName: Anchor
+    lastName: Test
+    gender: null
+    birthYear: null
+    deathYear: null
+    position: null
+    originPlace: Siblingen
+  - id: parent
+    firstName: Parent
+    lastName: Test
+    gender: woman
+    birthYear: null
+    deathYear: null
+    position: null
+    originPlace: Siblingen
+  - id: other
+    firstName: Other
+    lastName: Test
+    gender: null
+    birthYear: null
+    deathYear: null
+    position: null
+    originPlace: Schaffhausen${includeGrandparent ? `
+  - id: grandparent
+    firstName: Grandparent
+    lastName: Test
+    gender: woman
+    birthYear: null
+    deathYear: null
+    position: null
+    originPlace: Siblingen` : ''}
+relationships:
+  - id: parent-anchor
+    type: parent-child
+    fromId: parent
+    toId: anchor
+    status: explicit
+    sourceUrl: null${includeGrandparent ? `
+  - id: grandparent-parent
+    type: parent-child
+    fromId: grandparent
+    toId: parent
+    status: explicit
+    sourceUrl: null` : ''}`
+
 const edgeById = async (id: string) => {
   await waitFor(() =>
     expect(document.querySelector(`[data-testid="rf__edge-${id}"]`)).toBeInTheDocument(),
@@ -177,6 +225,97 @@ afterEach(() => {
 })
 
 describe('application workbench', () => {
+  it('refreshes the current file and preserves the direct-ancestor view and selection', async () => {
+    let contents = refreshTreeYaml(false)
+    const handle = {
+      getFile: vi.fn(async () => new File([contents], 'family.yaml', { type: 'text/yaml' })),
+    }
+    vi.stubGlobal('showOpenFilePicker', vi.fn().mockResolvedValue([handle]))
+
+    render(<App />)
+    const refreshButton = screen.getByRole('button', { name: 'Aktualisieren' })
+    expect(refreshButton).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await loadedCanvas('family.yaml')
+    expect(refreshButton).toBeEnabled()
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ortschaft' }), {
+      target: { value: 'Siblingen' },
+    })
+    fireEvent.click(await screen.findByText('Anchor Test'))
+    fireEvent.click(screen.getByRole('button', { name: 'Direkte Vorfahren' }))
+    fireEvent.change(screen.getByLabelText('Personensuche'), { target: { value: 'Anchor' } })
+    fireEvent.change(screen.getByLabelText('Färbe nach'), { target: { value: 'originPlace' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Federungsansicht' }))
+    expect(screen.getByText('2 von 3 sichtbar')).toBeVisible()
+
+    contents = refreshTreeYaml(true)
+    fireEvent.click(refreshButton)
+
+    expect(await screen.findByText('Aktualisiert: family.yaml')).toBeVisible()
+    expect(await screen.findByText('Grandparent Test')).toBeVisible()
+    expect(screen.getByText('3 von 4 sichtbar')).toBeVisible()
+    expect(screen.queryByText('Other Test')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nur Ansicht' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Federungsansicht' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Übersicht' }))
+    expect(screen.getByRole('heading', { name: 'Person bearbeiten' })).toBeVisible()
+    expect(screen.getByLabelText('Vorname')).toHaveValue('Anchor')
+    expect(screen.getByLabelText('Personensuche')).toHaveValue('Anchor')
+    expect(screen.getByLabelText('Färbe nach')).toHaveValue('originPlace')
+    expect(screen.getByRole('combobox', { name: 'Ortschaft' })).toHaveValue('Siblingen')
+    expect(handle.getFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not reload when the user keeps unsaved changes', async () => {
+    let contents = refreshTreeYaml(false)
+    const handle = {
+      getFile: vi.fn(async () => new File([contents], 'family.yaml', { type: 'text/yaml' })),
+    }
+    vi.stubGlobal('showOpenFilePicker', vi.fn().mockResolvedValue([handle]))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await loadedCanvas('family.yaml')
+    fireEvent.click(await screen.findByText('Anchor Test'))
+    fireEvent.change(screen.getByLabelText('Vorname'), { target: { value: 'Edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Person speichern' }))
+    expect(await screen.findByText('Ungespeichert')).toBeVisible()
+
+    contents = refreshTreeYaml(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Aktualisieren' }))
+
+    expect(confirm).toHaveBeenCalledWith('Ungespeicherte Änderungen verwerfen?')
+    expect(handle.getFile).toHaveBeenCalledOnce()
+    expect(screen.getByLabelText('Vorname')).toHaveValue('Edited')
+    expect(screen.queryByText('Grandparent Test')).not.toBeInTheDocument()
+  })
+
+  it('keeps the current tree and direct-ancestor view when refreshed YAML is invalid', async () => {
+    let contents = refreshTreeYaml(false)
+    const handle = {
+      getFile: vi.fn(async () => new File([contents], 'family.yaml', { type: 'text/yaml' })),
+    }
+    vi.stubGlobal('showOpenFilePicker', vi.fn().mockResolvedValue([handle]))
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Öffnen' }))
+    await loadedCanvas('family.yaml')
+    fireEvent.click(await screen.findByText('Anchor Test'))
+    fireEvent.click(screen.getByRole('button', { name: 'Direkte Vorfahren' }))
+    contents = 'persons: ['
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktualisieren' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Datei konnte nicht aktualisiert werden')
+    expect(screen.getByText('2 von 3 sichtbar')).toBeVisible()
+    expect(screen.getByText('Parent Test')).toBeVisible()
+    expect(screen.queryByText('Other Test')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Vorname')).toHaveValue('Anchor')
+  })
+
   it('places person creation in the overview instead of a tool rail', () => {
     render(<App />)
 

@@ -1,17 +1,27 @@
+interface OpenFileHandle {
+  name?: string
+  getFile: () => Promise<File>
+}
+
+interface SaveFileHandle extends OpenFileHandle {
+  createWritable: () => Promise<{
+    write: (contents: string) => Promise<void>
+    close: () => Promise<void>
+  }>
+}
+
+export interface FileSource {
+  name: string
+  handle?: OpenFileHandle
+}
+
 export interface OpenedFile {
   name: string
   contents: string
 }
 
-interface OpenFileHandle {
-  getFile: () => Promise<File>
-}
-
-interface SaveFileHandle {
-  createWritable: () => Promise<{
-    write: (contents: string) => Promise<void>
-    close: () => Promise<void>
-  }>
+export interface SourcedFile extends OpenedFile {
+  source: FileSource
 }
 
 interface SaveFilePickerOptions {
@@ -45,7 +55,7 @@ const browserEnvironment = (): BrowserFileEnvironment => {
   }
 }
 
-const openWithUpload = (environment: BrowserFileEnvironment): Promise<OpenedFile> =>
+const openWithUpload = (environment: BrowserFileEnvironment): Promise<SourcedFile> =>
   new Promise((resolve, reject) => {
     const input = environment.document.createElement('input')
     input.type = 'file'
@@ -66,7 +76,7 @@ const openWithUpload = (environment: BrowserFileEnvironment): Promise<OpenedFile
         .text()
         .then((contents) => {
           cleanUp()
-          resolve({ name: file.name, contents })
+          resolve({ name: file.name, contents, source: { name: file.name } })
         })
         .catch((fileError: unknown) => {
           cleanUp()
@@ -144,12 +154,14 @@ const saveWithDownload = async (
     link.remove()
     environment.urlApi.revokeObjectURL(objectUrl)
   }
+
+  return { name: filename }
 }
 
 export const createBrowserFilePort = (
   environment: BrowserFileEnvironment = browserEnvironment(),
 ) => ({
-  async open(): Promise<OpenedFile> {
+  async open(): Promise<SourcedFile> {
     if (environment.showOpenFilePicker) {
       const [handle] = await environment.showOpenFilePicker()
       if (!handle) {
@@ -157,7 +169,11 @@ export const createBrowserFilePort = (
       }
 
       const file = await handle.getFile()
-      return { name: file.name, contents: await file.text() }
+      return {
+        name: file.name,
+        contents: await file.text(),
+        source: { name: file.name, handle },
+      }
     }
 
     return openWithUpload(environment)
@@ -179,15 +195,35 @@ export const createBrowserFilePort = (
     return openManyWithUpload(environment)
   },
 
-  async save(contents: string, filename: string): Promise<void> {
+  async refresh(source: FileSource): Promise<SourcedFile> {
+    if (source.handle) {
+      const file = await source.handle.getFile()
+      return {
+        name: file.name,
+        contents: await file.text(),
+        source: { ...source, name: file.name },
+      }
+    }
+
+    const opened = await openWithUpload(environment)
+    if (opened.name !== source.name) {
+      throw new Error(
+        `Bitte wählen Sie dieselbe Datei "${source.name}" erneut aus (ausgewählt: "${opened.name}").`,
+      )
+    }
+
+    return opened
+  },
+
+  async save(contents: string, filename: string): Promise<FileSource> {
     if (environment.showSaveFilePicker) {
       const handle = await environment.showSaveFilePicker({ suggestedName: filename })
       const writable = await handle.createWritable()
       await writable.write(contents)
       await writable.close()
-      return
+      return { name: handle.name ?? filename, handle }
     }
 
-    await saveWithDownload(environment, contents, filename)
+    return saveWithDownload(environment, contents, filename)
   },
 })

@@ -73,6 +73,7 @@ import RelationshipInspector, {
   type RelationshipFormDraft,
 } from './components/RelationshipInspector'
 import ChildGroupInspector from './components/ChildGroupInspector'
+import type { FileSource } from './persistence/file-port'
 import { createBrowserFilePort } from './persistence/file-port'
 import {
   createFilteredExportDocument,
@@ -189,7 +190,10 @@ function App() {
   const documentIdentity = useRef(0)
   const openRequest = useRef(0)
   const writeInProgress = useRef(false)
+  const refreshInProgress = useRef(false)
+  const preserveSelectionOnNextDocument = useRef(false)
   const [isWriting, setIsWriting] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const setDocument = useCallback((next: FamilyTreeDocument) => {
     revision.current += 1
     updateDocument(next)
@@ -201,6 +205,7 @@ function App() {
   const [connectionDraft, setConnectionDraft] = useState<ConnectionDraft | null>(null)
   const [isDirty, setIsDirty] = useState(false)
   const [fileName, setFileName] = useState('stammbaum.yaml')
+  const [fileSource, setFileSource] = useState<FileSource | null>(null)
   const [workflowError, setWorkflowError] = useState<string | null>(null)
   const [saveState, setSaveState] = useState('Nicht gespeichert')
   const [filePort] = useState(() => createBrowserFilePort())
@@ -466,6 +471,24 @@ function App() {
     : null
 
   useEffect(() => {
+    if (preserveSelectionOnNextDocument.current) {
+      preserveSelectionOnNextDocument.current = false
+      const selectedObjectStillExists = selection?.type === 'person'
+        ? document.persons.some((person) => person.id === selection.id)
+        : selection?.type === 'relationship'
+          ? document.relationships.some((relationship) => relationship.id === selection.id)
+          : selection?.type === 'child-group'
+            ? activeChildGroups.some((group) => group.id === selection.id) &&
+              projection.nodes.some((node) => node.id === selection.id)
+            : true
+
+      if (!selectedObjectStillExists) {
+        setSelection(undefined)
+        setConnectionDraft(null)
+      }
+      return
+    }
+
     const selectedObjectIsVisible = selection?.type === 'person'
       ? visibleDocument.persons.some((person) => person.id === selection.id)
       : selection?.type === 'relationship'
@@ -478,7 +501,7 @@ function App() {
       setSelection(undefined)
       setConnectionDraft(null)
     }
-  }, [projection.nodes, selection, visibleDocument])
+  }, [activeChildGroups, document, projection.nodes, selection, visibleDocument])
 
   useEffect(() => {
     searchCursorRef.current = -1
@@ -1046,6 +1069,7 @@ function App() {
     resetViewState()
     setIsDirty(false)
     setFileName('stammbaum.yaml')
+    setFileSource(null)
     setSaveState('Nicht gespeichert')
     setWorkflowError(null)
   }
@@ -1081,6 +1105,7 @@ function App() {
       resetViewState()
       setIsDirty(false)
       setFileName(openedFile.name)
+      setFileSource(openedFile.source)
       setSaveState(`Geöffnet: ${openedFile.name}`)
       setWorkflowError(null)
     } catch (error: unknown) {
@@ -1090,6 +1115,61 @@ function App() {
           ? `Die Datei konnte nicht geladen werden: ${error.message}`
           : 'Die Datei konnte nicht geladen werden.',
       )
+    }
+  }
+
+  const handleRefreshFile = async () => {
+    const source = fileSource
+    if (!source || writeInProgress.current || refreshInProgress.current || !canReplaceDocument()) {
+      return
+    }
+
+    refreshInProgress.current = true
+    setIsRefreshing(true)
+    const identity = documentIdentity.current
+    const startRevision = revision.current
+    const request = ++openRequest.current
+    const isCurrent = () => identity === documentIdentity.current && request === openRequest.current
+
+    try {
+      const openedFile = await filePort.refresh(source)
+      if (!isCurrent()) return
+
+      const parsed = parseFamilyTreeYaml(openedFile.contents)
+      const result = parsed.ok ? finalizeDocument(parsed.value) : parsed
+      if (!result.ok) {
+        setWorkflowError(`Die Datei konnte nicht aktualisiert werden: ${result.error.message}`)
+        return
+      }
+
+      if (
+        revision.current !== startRevision &&
+        !window.confirm('Zwischenzeitlich geänderte Daten verwerfen?')
+      ) return
+
+      documentIdentity.current += 1
+      preserveSelectionOnNextDocument.current = true
+      setDocument(result.value)
+      setUnfilteredPersonIds(new Set())
+      setMergeSourceId(null)
+      setIsCreatingPerson(false)
+      setConnectionDraft(null)
+      setIsDirty(false)
+      setFileName(openedFile.name)
+      setFileSource(openedFile.source)
+      setSaveState(`Aktualisiert: ${openedFile.name}`)
+      setWorkflowError(null)
+    } catch (error: unknown) {
+      if (!isCurrent()) return
+      if (error instanceof Error && error.message === 'Dateiauswahl abgebrochen.') return
+      setWorkflowError(
+        error instanceof Error
+          ? `Die Datei konnte nicht aktualisiert werden: ${error.message}`
+          : 'Die Datei konnte nicht aktualisiert werden.',
+      )
+    } finally {
+      refreshInProgress.current = false
+      setIsRefreshing(false)
     }
   }
 
@@ -1144,6 +1224,7 @@ function App() {
       resetViewState()
       setIsDirty(true)
       setFileName('fusion.yaml')
+      setFileSource(null)
       setSaveState('Ungespeichert')
       setWorkflowError(null)
     } catch (error: unknown) {
@@ -1156,7 +1237,7 @@ function App() {
   }
 
   const handleSaveFile = async () => {
-    if (writeInProgress.current) return
+    if (writeInProgress.current || refreshInProgress.current) return
     writeInProgress.current = true
     setIsWriting(true)
     const identity = documentIdentity.current
@@ -1165,10 +1246,11 @@ function App() {
       const outputFileName = fileName.endsWith('.yaml') || fileName.endsWith('.yml')
         ? fileName
         : `${fileName}.yaml`
-      await filePort.save(serializeFamilyTreeYaml(document), outputFileName)
+      const savedSource = await filePort.save(serializeFamilyTreeYaml(document), outputFileName)
       if (identity !== documentIdentity.current || savedRevision !== revision.current) return
       setUnfilteredPersonIds(new Set())
       setFileName(outputFileName)
+      setFileSource(savedSource)
       setIsDirty(false)
       setSaveState(`Gespeichert: ${outputFileName}`)
       setWorkflowError(null)
@@ -1186,7 +1268,7 @@ function App() {
   }
 
   const handleExportFile = async () => {
-    if (writeInProgress.current) return
+    if (writeInProgress.current || refreshInProgress.current) return
     writeInProgress.current = true
     setIsWriting(true)
     const identity = documentIdentity.current
@@ -1243,14 +1325,22 @@ function App() {
             Stammbäume fusionieren
           </button>
           <button
+            className="toolbar-button"
+            type="button"
+            disabled={!fileSource || isWriting || isRefreshing}
+            onClick={handleRefreshFile}
+          >
+            Aktualisieren
+          </button>
+          <button
             className="toolbar-button toolbar-button--accent"
             type="button"
-            disabled={isWriting}
+            disabled={isWriting || isRefreshing}
             onClick={handleSaveFile}
           >
             Speichern
           </button>
-          <button className="toolbar-button" type="button" disabled={isWriting} onClick={handleExportFile}>
+          <button className="toolbar-button" type="button" disabled={isWriting || isRefreshing} onClick={handleExportFile}>
             Exportieren
           </button>
           <span className={`save-state${isDirty ? ' save-state--dirty' : ''}`}>{saveState}</span>
