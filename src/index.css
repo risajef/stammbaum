@@ -244,6 +244,7 @@ button {
 
 .view-mode-toggle {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
 }
 
@@ -1473,4 +1474,42 @@ button {
   z-index: 1;
   outline: 2px solid #172033;
   outline-offset: -2px;
+}
+
+.workspace-grid--generations {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0;
+}
+
+.workspace-grid--generations .canvas-panel {
+  border-inline: 0;
+}
+
+.generation-tree-view {
+  position: absolute;
+  inset: 0;
+}
+
+.generation-tree-view .react-flow__edge-path {
+  vector-effect: non-scaling-stroke;
+}
+
+.generation-person {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.generation-person .person-node {
+  height: 88px;
+  overflow: hidden;
+}
+
+.generation-person .person-node--selected {
+  transform: none;
+}
+
+.generation-person .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
 }

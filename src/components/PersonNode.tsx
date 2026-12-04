@@ -79,8 +79,8 @@ function PersonNode({ data, selected }: NodeProps<PersonGraphNode>) {
     isSelected ? 'person-node--selected' : '',
   ].filter(Boolean).join(' ')
 
-  return (
-    <div className={nodeClasses} style={colorStyle} title={data.comment ?? undefined}>
+  const topAndMarriageHandles = (
+    <>
       <Handle
         className="person-handle"
         type="target"
@@ -121,19 +121,40 @@ function PersonNode({ data, selected }: NodeProps<PersonGraphNode>) {
           id={relationshipHandleIds.marriageSide}
         />
       ) : null}
+    </>
+  )
+  const bottomHandle = (
+    <Handle
+      className="person-handle"
+      type="source"
+      position={Position.Bottom}
+      id={relationshipHandleIds.parentSource}
+    />
+  )
+  const inGenerationView = data.generationScale !== undefined
+  const card = (
+    <div
+      className={nodeClasses}
+      style={inGenerationView ? { ...colorStyle, zoom: data.generationScale } : colorStyle}
+      title={inGenerationView ? data.label : data.comment ?? undefined}
+    >
+      {!inGenerationView && topAndMarriageHandles}
       <strong className="person-node-name">{`${data.firstName}\n${data.lastName}`}</strong>
       <span className="person-node-years">{data.years}</span>
       {data.originPlace && (
         <span className="person-node-place" title={data.originPlace}>{data.originPlace}</span>
       )}
-      <Handle
-        className="person-handle"
-        type="source"
-        position={Position.Bottom}
-        id={relationshipHandleIds.parentSource}
-      />
+      {!inGenerationView && bottomHandle}
     </div>
   )
+
+  return inGenerationView ? (
+    <div className="generation-person">
+      {card}
+      {topAndMarriageHandles}
+      {bottomHandle}
+    </div>
+  ) : card
 }
 
 export default PersonNode

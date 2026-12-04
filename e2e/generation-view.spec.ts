@@ -1,0 +1,163 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const children = Array.from({ length: 80 }, (_, index) => ({
+  id: `child-${index}`,
+  firstName: `Kind ${index}`,
+  gender: null,
+  originPlace: index === 0 ? 'Siblingen' : 'Schaffhausen',
+}))
+
+const persons = [
+  { id: 'anna', firstName: 'Anna', gender: 'woman', originPlace: 'Siblingen' },
+  { id: 'hans', firstName: 'Hans', gender: 'man', originPlace: 'Siblingen' },
+  ...children,
+].map((person) => ({
+  ...person, lastName: 'Weber', birthYear: null, deathYear: null, position: null,
+}))
+
+const relationships = [
+  { id: 'marriage', type: 'marriage', fromId: 'anna', toId: 'hans' },
+  ...children.flatMap((child) => ['anna', 'hans'].map((parent) => ({
+    id: `${parent}-${child.id}`, type: 'parent-child', fromId: parent, toId: child.id,
+  }))),
+].map((relationship) => ({ ...relationship, status: 'explicit', sourceUrl: null }))
+
+const person = (page: Page, name: string) =>
+  page.locator('.person-node').filter({ has: page.getByText(name, { exact: true }) })
+
+const openGenerationView = async (page: Page) => {
+  await page.getByRole('button', { name: 'Generationen', exact: true }).click({ timeout: 5000 })
+  await expect(page.getByRole('button', { name: 'Generationen', exact: true })).toHaveAttribute('aria-pressed', 'true')
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, value: undefined })
+  })
+  await page.goto('/')
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Öffnen' }).click(),
+  ])
+  await chooser.setFiles({
+    name: 'generationen.yaml',
+    mimeType: 'application/yaml',
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, persons, relationships })),
+  })
+  await expect(page.getByText('Geöffnet: generationen.yaml')).toBeVisible()
+})
+
+test('ordnet dichte und dünne Generationen auf einer fensterbreiten Arbeitsfläche an', async ({ page }) => {
+  await openGenerationView(page)
+  await expect(page.getByRole('complementary', { name: 'Detailinspektor' })).toHaveCount(0)
+  const canvas = page.locator('.flow-surface')
+  await expect(canvas).toBeVisible()
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(1280)
+
+  const parent = await person(page, 'Anna Weber').boundingBox()
+  const child = await person(page, 'Kind 0 Weber').boundingBox()
+  const last = await person(page, 'Kind 79 Weber').boundingBox()
+  if (!parent || !child || !last) throw new Error('Generationsknoten fehlen.')
+  expect(parent.width).toBeGreaterThan(child.width * 4)
+  expect(child.y).toBeGreaterThan(parent.y)
+  expect(child.y).toBeCloseTo(last.y)
+  const left = Math.min(child.x, last.x)
+  const right = Math.max(child.x + child.width, last.x + last.width)
+  expect(left).toBeGreaterThanOrEqual(0)
+  expect(right).toBeLessThanOrEqual(1280)
+  expect(right - left).toBeGreaterThan(1200)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(390)
+  await expect.poll(async () => (await person(page, 'Kind 0 Weber').boundingBox())?.width).toBeLessThan(6)
+})
+
+test('zeigt gefilterte Personen einmal und zeichnet ihre Ehe- und Eltern-Kind-Beziehungen', async ({ page }) => {
+  await openGenerationView(page)
+  const place = page.getByRole('combobox', { name: 'Ortschaft' })
+  await place.selectOption('Siblingen')
+  await expect(page.locator('.person-node')).toHaveCount(3)
+  await expect(person(page, 'Kind 0 Weber')).toHaveCount(1)
+  await expect(page.locator('.relationship-edge--marriage')).toHaveCount(1)
+  await expect(page.locator('.relationship-edge--parent-child')).toHaveCount(2)
+
+  await place.selectOption('Schaffhausen')
+  await page.getByRole('checkbox', { name: 'Leafs ausblenden' }).check()
+  await expect(page.getByText('Keine Treffer in der Ansicht')).toBeVisible()
+  await expect(page.locator('.person-node, .relationship-edge')).toHaveCount(0)
+})
+
+test('lässt Personen auswählen und schützt ihre Position beim Ziehen', async ({ page }) => {
+  await openGenerationView(page)
+  await expect(page.getByRole('button', { name: 'Person anlegen' })).toBeDisabled()
+  const anna = person(page, 'Anna Weber')
+  await anna.click()
+  await expect(anna).toHaveClass(/person-node--selected/)
+
+  const before = await anna.boundingBox()
+  if (!before) throw new Error('Der ausgewählte Knoten fehlt.')
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(before.x + before.width / 2 + 60, before.y + before.height / 2 + 30, { steps: 8 })
+  await page.mouse.up()
+  expect(await anna.boundingBox()).toEqual(before)
+  await expect(page.getByText('Geöffnet: generationen.yaml')).toBeVisible()
+})
+
+test('zoomt am Mauszeiger bis zur lesbaren Karte und setzt auf Fensterbreite zurück', async ({ page }) => {
+  await openGenerationView(page)
+  const child = person(page, 'Kind 40 Weber')
+  const neighbor = person(page, 'Kind 41 Weber')
+  const before = await child.boundingBox()
+  const neighborBefore = await neighbor.boundingBox()
+  if (!before || !neighborBefore) throw new Error('Die dichte Generationszeile fehlt.')
+  const x = Math.round(before.x + before.width / 2)
+  const y = Math.round(before.y + before.height / 2)
+
+  await page.mouse.move(x, y)
+  for (let step = 0; step < 7; step += 1) {
+    await page.mouse.wheel(0, -300)
+  }
+  await expect.poll(async () => (await child.boundingBox())?.width).toBeGreaterThan(148)
+
+  const zoomed = await child.boundingBox()
+  const neighborZoomed = await neighbor.boundingBox()
+  if (!zoomed || !neighborZoomed) throw new Error('Die vergrösserte Generationszeile fehlt.')
+  const zoom = zoomed.width / before.width
+  const anchoredX = x + (before.x + before.width / 2 - x) * zoom
+  const anchoredY = y + (before.y + before.height / 2 - y) * zoom
+  expect(Math.abs(zoomed.x + zoomed.width / 2 - anchoredX)).toBeLessThan(2)
+  expect(Math.abs(zoomed.y + zoomed.height / 2 - anchoredY)).toBeLessThan(2)
+  expect((neighborZoomed.x - zoomed.x) / zoomed.width)
+    .toBeCloseTo((neighborBefore.x - before.x) / before.width, 2)
+
+  const canvas = await page.locator('.flow-surface').boundingBox()
+  if (!canvas) throw new Error('Die Arbeitsfläche fehlt.')
+  const panX = Math.round(canvas.x + canvas.width / 2)
+  const panY = Math.round(canvas.y + canvas.height * 0.8)
+  await page.mouse.move(panX, panY)
+  await page.mouse.down()
+  await page.mouse.move(panX + 80, panY, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await child.boundingBox())?.x).toBeCloseTo(zoomed.x + 80, 1)
+
+  await page.getByRole('button', { name: 'Ganze Breite' }).click()
+  await expect.poll(async () => (await child.boundingBox())?.width).toBeCloseTo(before.width, 1)
+  await expect.poll(async () => (await child.boundingBox())?.x).toBeCloseTo(before.x, 1)
+})
+
+test('fokussiert einen Suchtreffer aus einer dichten Generation in lesbarer Grösse', async ({ page }) => {
+  await openGenerationView(page)
+  const child = person(page, 'Kind 40 Weber')
+  await page.getByRole('searchbox', { name: 'Personensuche' }).fill('Kind 40')
+  await page.getByRole('button', { name: 'Nächster Treffer' }).click()
+
+  await expect(child).toHaveClass(/person-node--selected/)
+  await expect.poll(async () => (await child.boundingBox())?.width).toBeGreaterThan(147)
+  const canvas = await page.locator('.flow-surface').boundingBox()
+  const focused = await child.boundingBox()
+  if (!canvas || !focused) throw new Error('Der Suchtreffer fehlt.')
+  expect(Math.abs(focused.x + focused.width / 2 - (canvas.x + canvas.width / 2))).toBeLessThan(2)
+  expect(Math.abs(focused.y + focused.height / 2 - (canvas.y + canvas.height / 2))).toBeLessThan(2)
+})

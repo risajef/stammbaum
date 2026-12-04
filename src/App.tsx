@@ -67,6 +67,7 @@ import AncestorCompleteness from './components/AncestorCompleteness'
 import ChildGroupNode from './components/ChildGroupNode'
 import DuplicatePairsPanel from './components/DuplicatePairsPanel'
 import ForceTreeView from './components/ForceTreeView'
+import GenerationTreeView from './components/GenerationTreeView'
 import MarriageLayoutView from './components/MarriageLayoutView'
 import PersonInspector from './components/PersonInspector'
 import RelationshipInspector, {
@@ -88,7 +89,7 @@ const nodeTypes = { person: PersonNode, 'child-group': ChildGroupNode }
 const proOptions = { hideAttribution: true }
 
 type ConnectionDraft = RelationshipConnectionDraft
-type ViewMode = 'overview' | 'force' | 'marriage' | 'parents'
+type ViewMode = 'overview' | 'force' | 'marriage' | 'parents' | 'generations'
 
 interface AppliedBloodlineFilter {
   mode: BloodlineMode
@@ -643,7 +644,8 @@ function App() {
       setComponentAnchorPersonId('')
     }
 
-    const containingGroup = activeChildGroups.find((group) => group.childIds.includes(personId))
+    const containingGroup = viewMode === 'generations' ? undefined :
+      activeChildGroups.find((group) => group.childIds.includes(personId))
     if (containingGroup) {
       setActiveChildGroups((current) =>
         current.filter((group) => group.id !== containingGroup.id),
@@ -1040,7 +1042,10 @@ function App() {
     setSelection(undefined)
   }
 
-  const visiblePersonCount = projection.nodes.filter((node) => node.type === 'person').length
+  const isGenerationView = viewMode === 'generations'
+  const visiblePersonCount = isGenerationView
+    ? visibleDocument.persons.length
+    : projection.nodes.filter((node) => node.type === 'person').length
   const hasActiveViewFilters =
     isLocalView || bloodlineMode !== null || hideLeaves || Boolean(originPlace || selectedComponent)
 
@@ -1377,7 +1382,7 @@ function App() {
 
       {workflowError && <p className="workflow-error" role="alert">{workflowError}</p>}
 
-      <div className="workspace-grid">
+      <div className={`workspace-grid${isGenerationView ? ' workspace-grid--generations' : ''}`}>
         <section className="canvas-panel" aria-label="Stammbaum-Arbeitsfläche">
           <div className="canvas-heading">
             <div>
@@ -1386,7 +1391,7 @@ function App() {
                   ? 'Federungsansicht'
                   : viewMode === 'marriage'
                     ? 'Eheansicht'
-                    : viewMode === 'parents' ? 'Elternlayout' : 'Übersicht'}
+                    : viewMode === 'parents' ? 'Elternlayout' : isGenerationView ? 'Generationen' : 'Übersicht'}
               </p>
               <p className="canvas-caption">
                 {document.persons.length === 0
@@ -1438,13 +1443,22 @@ function App() {
                 >
                   Eltern
                 </button>
+                <button
+                  aria-pressed={isGenerationView}
+                  className={`toolbar-button${isGenerationView ? ' toolbar-button--active' : ''}`}
+                  title="Schreibgeschützte Generationsansicht"
+                  type="button"
+                  onClick={() => handleViewModeChange('generations')}
+                >
+                  Generationen
+                </button>
               </div>
               <button
                 aria-label="Person anlegen"
                 className="add-person-button"
                 title="Person anlegen"
                 type="button"
-                disabled={viewMode === 'force'}
+                disabled={viewMode === 'force' || isGenerationView}
                 onClick={() => {
                   setSelection(undefined)
                   setConnectionDraft(null)
@@ -1679,7 +1693,21 @@ function App() {
                 : ''
             }`}
           >
-            <PersonNodeAppearanceContext value={personNodeAppearance}>{viewMode === 'force' ? (
+            <PersonNodeAppearanceContext value={personNodeAppearance}>{isGenerationView ? (
+              <GenerationTreeView
+                document={visibleDocument}
+                generations={personGenerations}
+                selection={selection}
+                fitViewRequest={fitViewRequest}
+                focusPersonId={focusPersonId}
+                focusRequest={focusRequest}
+                onSelectPerson={(personId) => {
+                  searchCursorRef.current = searchMatches.findIndex((person) => person.id === personId)
+                  if (isLocalView && personId) setLocalAnchorId(personId)
+                  setSelection(personId ? { type: 'person', id: personId } : undefined)
+                }}
+              />
+            ) : viewMode === 'force' ? (
               <ForceTreeView
                 projection={projection}
                 positionOverrides={viewChanged ? emptyPositionOverrides : forcePositions}
@@ -1866,7 +1894,7 @@ function App() {
           </div>
         </section>
 
-        <aside className="inspector-panel" aria-label="Detailinspektor">
+        {!isGenerationView && <aside className="inspector-panel" aria-label="Detailinspektor">
           {viewMode === 'force' ? (
             <div className="inspector-placeholder inspector-placeholder--readonly">
               <span className="inspector-kicker">Federungsansicht</span>
@@ -1913,7 +1941,7 @@ function App() {
               <p>Personen und Beziehungen erscheinen hier mit ihren Details.</p>
             </div>
           )}
-        </aside>
+        </aside>}
 
         <DuplicatePairsPanel
           document={document}

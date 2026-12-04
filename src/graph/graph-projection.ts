@@ -34,6 +34,7 @@ export type PersonNodeData = Record<string, unknown> & {
   selected: boolean
   comment: string | null
   useMarriageHandles?: boolean
+  generationScale?: number
 }
 
 export type ChildGroupNodeData = Record<string, unknown> & {
@@ -190,6 +191,11 @@ export interface GraphProjection {
   }
 }
 
+export interface GenerationGraphNode extends Node<PersonNodeData & { generationScale: number }> {
+  width: number
+  height: number
+}
+
 export interface MarriageLayoutProjection extends Omit<GraphProjection, 'nodes'> {
   nodes: Array<Node<PersonNodeData> | Node<ChildGroupNodeData> | Node<MarriageNodeData>>
 }
@@ -227,6 +233,8 @@ const hasActiveViewFilter = (viewOptions: GraphViewOptions) => {
 }
 
 const NODE_WIDTH = 148
+const GENERATION_CARD_HEIGHT = 88
+const GENERATION_TRANSFORM_COORDINATE_LIMIT = 2 ** 22
 const PARTNER_GAP = 24
 const COMPONENT_GAP = 24
 const ORIGIN_X = 0
@@ -1274,6 +1282,64 @@ export const createFamilyTreeProjector = (
     undefined,
     positions,
   )
+}
+
+export const createGenerationTreeProjector = (
+  document: FamilyTreeDocument,
+  generations: ReadonlyMap<string, number>,
+) => {
+  const positions = createGeneratedPositions(document)
+  const peopleByGeneration = new Map<number, Person[]>()
+  for (const person of document.persons) {
+    const generation = generations.get(person.id) ?? 0
+    const row = peopleByGeneration.get(generation) ?? []
+    row.push(person)
+    peopleByGeneration.set(generation, row)
+  }
+  const rows = [...peopleByGeneration.entries()]
+    .sort(([first], [second]) => first - second)
+    .map(([, people]) => people.sort(
+      (first, second) => (positions.get(first.id)?.x ?? 0) - (positions.get(second.id)?.x ?? 0),
+    ))
+  const largestRow = rows.reduce((largest, row) => Math.max(largest, row.length), 0)
+  const edges = document.relationships.map((relationship) => ({
+    ...projectRelationship(relationship, undefined),
+    selectable: false,
+  }))
+
+  return (viewportWidth: number, selection: GraphSelection) => {
+    // Keep room for measured card geometry in world units, even on subpixel rows.
+    const width = Math.max(viewportWidth, largestRow * 16)
+    const zoom = viewportWidth / width
+    let y = 24 / zoom
+    const nodes = rows.flatMap((row) => {
+      const slotWidth = width / row.length
+      const scale = Math.min(1 / zoom, (slotWidth * 0.9) / NODE_WIDTH)
+      const cardWidth = NODE_WIDTH * scale
+      const cardHeight = GENERATION_CARD_HEIGHT * scale
+      const rowNodes = row.map((person, index): GenerationGraphNode => {
+        const node = projectPerson(person, {
+          x: slotWidth * (index + 0.5) - cardWidth / 2,
+          y,
+        }, selection, false)
+        return {
+          ...node,
+          data: { ...node.data, generationScale: scale },
+          width: cardWidth,
+          height: cardHeight,
+          ariaLabel: node.data.label,
+        }
+      })
+      y += cardHeight + 44 / zoom
+      return rowNodes
+    })
+    const smallestWidth = Math.min(NODE_WIDTH, (width / Math.max(1, largestRow)) * 0.9)
+    const maxZoom = Math.max(
+      4 * NODE_WIDTH / smallestWidth,
+      GENERATION_TRANSFORM_COORDINATE_LIMIT / Math.max(width, y),
+    )
+    return { nodes, edges, zoom, maxZoom }
+  }
 }
 
 export const projectFamilyTree = (
