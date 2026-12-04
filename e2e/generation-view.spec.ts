@@ -71,6 +71,7 @@ test('ordnet dichte und dünne Generationen auf einer fensterbreiten Arbeitsflä
   if (!parent || !child || !last) throw new Error('Generationsknoten fehlen.')
   expect(parent.width).toBeGreaterThan(child.width * 4)
   expect(child.y).toBeGreaterThan(parent.y)
+  expect((child.y - parent.y - parent.height) / child.height).toBeCloseTo(0.5, 2)
   expect(child.y).toBeCloseTo(last.y)
   const left = Math.min(child.x, last.x)
   const right = Math.max(child.x + child.width, last.x + last.width)
@@ -253,4 +254,26 @@ test('zeichnet die Elternkurven von drei unabhängigen Zweigen kreuzungsfrei', a
     return { reversedSamples, childrenFromLeft: paths.map(({ toId }) => toId) }
   }, links)
   expect(drawing).toEqual({ reversedSamples: 0, childrenFromLeft: ['a', 'a', 'b', 'b', 'c', 'c'] })
+})
+
+test('hält den Zeilenabstand beim Zoom auf der halben Höhe der kleineren Karte', async ({ page }) => {
+  await openTreeFile(page, JSON.stringify(generationBranches))
+  await openGenerationView(page)
+  const upper = page.getByTestId('rf__node-amm').locator('.person-node')
+  const lower = page.getByTestId('rf__node-am').locator('.person-node')
+  const measure = async () => {
+    const [first, second] = await Promise.all([upper.boundingBox(), lower.boundingBox()])
+    if (!first || !second) throw new Error('Generationskarten fehlen.')
+    return { first, second, gap: second.y - (first.y + first.height) }
+  }
+
+  const overview = await measure()
+  expect(overview.first.height).toBeLessThan(overview.second.height)
+  expect(overview.gap / overview.first.height).toBeCloseTo(0.5, 2)
+
+  await page.mouse.move(overview.first.x + overview.first.width / 2, overview.first.y + overview.first.height / 2)
+  for (let step = 0; step < 4; step += 1) await page.mouse.wheel(0, -300)
+  await expect.poll(async () => (await measure()).first.height).toBeGreaterThan(overview.first.height * 2)
+  const zoomed = await measure()
+  expect(zoomed.gap / zoomed.first.height).toBeCloseTo(0.5, 2)
 })

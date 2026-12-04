@@ -1470,11 +1470,13 @@ export const createGenerationTreeProjector = (
     const width = Math.max(viewportWidth, largestRow * 16)
     const zoom = viewportWidth / width
     let y = 24 / zoom
+    let previousCardHeight = 0
     const nodes = rows.flatMap((row) => {
       const slotWidth = width / row.length
       const scale = Math.min(1 / zoom, (slotWidth * 0.9) / NODE_WIDTH)
       const cardWidth = NODE_WIDTH * scale
       const cardHeight = GENERATION_CARD_HEIGHT * scale
+      y += Math.min(previousCardHeight, cardHeight) / 2
       const rowNodes = row.map((person, index): GenerationGraphNode => {
         const node = projectPerson(person, {
           x: slotWidth * (index + 0.5) - cardWidth / 2,
@@ -1488,7 +1490,8 @@ export const createGenerationTreeProjector = (
           ariaLabel: node.data.label,
         }
       })
-      y += cardHeight + 44 / zoom
+      y += cardHeight
+      previousCardHeight = cardHeight
       return rowNodes
     })
     const smallestWidth = Math.min(NODE_WIDTH, (width / Math.max(1, largestRow)) * 0.9)
