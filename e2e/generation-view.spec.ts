@@ -3,13 +3,14 @@ import { expect, test, type Page } from '@playwright/test'
 const children = Array.from({ length: 80 }, (_, index) => ({
   id: `child-${index}`,
   firstName: `Kind ${index}`,
-  gender: null,
+  gender: index === 40 ? 'man' : null,
   originPlace: index === 0 ? 'Siblingen' : 'Schaffhausen',
 }))
 
 const persons = [
   { id: 'anna', firstName: 'Anna', gender: 'woman', originPlace: 'Siblingen' },
   { id: 'hans', firstName: 'Hans', gender: 'man', originPlace: 'Siblingen' },
+  { id: 'partner', firstName: 'Partnerin', gender: 'woman', originPlace: 'Schaffhausen' },
   ...children,
 ].map((person) => ({
   ...person, lastName: 'Weber', birthYear: null, deathYear: null, position: null,
@@ -17,6 +18,7 @@ const persons = [
 
 const relationships = [
   { id: 'marriage', type: 'marriage', fromId: 'anna', toId: 'hans' },
+  { id: 'dense-marriage', type: 'marriage', fromId: 'partner', toId: 'child-40' },
   ...children.flatMap((child) => ['anna', 'hans'].map((parent) => ({
     id: `${parent}-${child.id}`, type: 'parent-child', fromId: parent, toId: child.id,
   }))),
@@ -160,4 +162,42 @@ test('fokussiert einen Suchtreffer aus einer dichten Generation in lesbarer Grö
   if (!canvas || !focused) throw new Error('Der Suchtreffer fehlt.')
   expect(Math.abs(focused.x + focused.width / 2 - (canvas.x + canvas.width / 2))).toBeLessThan(2)
   expect(Math.abs(focused.y + focused.height / 2 - (canvas.y + canvas.height / 2))).toBeLessThan(2)
+})
+
+test('hält Kanten, Pfeile, Ehesymbole und Rahmen beim tiefen Zoom proportional', async ({ page }) => {
+  await openGenerationView(page)
+  const child = person(page, 'Kind 40 Weber')
+  const childBefore = await child.boundingBox()
+  if (!childBefore) throw new Error('Die dichte Generationszeile fehlt.')
+  await page.mouse.move(childBefore.x + childBefore.width / 2, childBefore.y + childBefore.height / 2)
+  for (let step = 0; step < 7; step += 1) await page.mouse.wheel(0, -300)
+  await expect.poll(async () => (await child.boundingBox())?.width).toBeGreaterThan(148)
+
+  const measurements = await child.evaluate((card) => {
+    const edge = (id: string) => document.querySelector(`[data-testid="rf__edge-${id}"]`)!
+    const path = edge('anna-child-40').querySelector<SVGPathElement>('.react-flow__edge-path')!
+    const matrix = path.getScreenCTM()!
+    const stroke = Number.parseFloat(getComputedStyle(path).strokeWidth)
+    const markerId = path.getAttribute('marker-end')!.match(/#([^'")]+)/)![1]
+    const marker = document.getElementById(markerId)!
+    const markerWidth = Number(marker.getAttribute('markerWidth'))
+    const arrowSize = markerWidth * (marker.getAttribute('markerUnits') === 'strokeWidth' ? stroke : 1)
+    const tip = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix)
+    const label = edge('dense-marriage').querySelector<SVGGraphicsElement>('.react-flow__edge-textbg')!
+    const { width, top } = card.getBoundingClientRect()
+    return {
+      strokeRatio: stroke * matrix.a / width,
+      arrowRatio: arrowSize * matrix.a / width,
+      tipDistance: Math.abs(tip.y - top),
+      labelRatio: label.getBoundingClientRect().width / width,
+      labelFrameRatio: Number.parseFloat(getComputedStyle(label).strokeWidth) * label.getScreenCTM()!.a / width,
+      cardFrameRatio: Number.parseFloat(getComputedStyle(card).borderTopWidth) / (card as HTMLElement).offsetWidth,
+    }
+  })
+  expect(measurements.strokeRatio).toBeLessThan(0.025)
+  expect(measurements.arrowRatio).toBeLessThan(0.23)
+  expect(measurements.tipDistance).toBeLessThan(2)
+  expect(measurements.labelRatio).toBeLessThan(0.2)
+  expect(measurements.labelFrameRatio).toBeLessThan(0.013)
+  expect(measurements.cardFrameRatio).toBeCloseTo(3 / 148, 3)
 })

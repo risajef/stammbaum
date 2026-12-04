@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createFamilyTreeProjector,
+  createGenerationTreeProjector,
   findCollapsibleChildGroup,
   findCommonChildren,
   getPersonGenerations,
@@ -30,6 +31,103 @@ const parentChild = (id: string, fromId: string, toId: string) => ({
   toId,
   status: 'explicit' as const,
   sourceUrl: null,
+})
+
+const marriage = (id: string, fromId: string, toId: string) => ({
+  ...parentChild(id, fromId, toId),
+  type: 'marriage' as const,
+})
+
+const generationLayoutDocument: FamilyTreeDocument = {
+  schemaVersion: 1,
+  persons: [
+    layoutPerson('ancestor', null),
+    layoutPerson('middle', null),
+    layoutPerson('recent-parent', null),
+    layoutPerson('short-branch', null, 'woman'),
+    layoutPerson('long-branch', null, 'woman'),
+    layoutPerson('child', null, 'man'),
+    layoutPerson('mother', null, 'woman'),
+    layoutPerson('father', null, 'man'),
+  ],
+  relationships: [
+    marriage('short-marriage', 'short-branch', 'child'),
+    marriage('long-marriage', 'long-branch', 'child'),
+    marriage('parents-marriage', 'mother', 'father'),
+    parentChild('direct', 'ancestor', 'short-branch'),
+    parentChild('first-step', 'ancestor', 'middle'),
+    parentChild('second-step', 'middle', 'recent-parent'),
+    parentChild('third-step', 'recent-parent', 'long-branch'),
+    parentChild('mother-child', 'mother', 'child'),
+    parentChild('father-child', 'father', 'child'),
+  ],
+}
+
+const renderedGenerations = (document: FamilyTreeDocument) => {
+  const { nodes } = createGenerationTreeProjector(document)(1280, undefined)
+  const rows = [...new Set(nodes.map(({ position }) => position.y))].sort((first, second) => first - second)
+  return new Map(nodes.map(({ id, position }) => [id, rows.indexOf(position.y)]))
+}
+
+describe('generation view layout', () => {
+  it('moves a free parent couple directly above its child while keeping the child and spouses together', () => {
+    const rows = renderedGenerations(generationLayoutDocument)
+    const childRow = rows.get('child')!
+    expect(rows.get('mother')).toBe(childRow - 1)
+    expect(rows.get('father')).toBe(childRow - 1)
+    expect(rows.get('short-branch')).toBe(childRow)
+    expect(rows.get('long-branch')).toBe(childRow)
+  })
+
+  it('keeps the needed gap on a shorter path between the same families', () => {
+    const rows = renderedGenerations(generationLayoutDocument)
+    expect(rows.get('middle')).toBe(rows.get('ancestor')! + 1)
+    expect(rows.get('recent-parent')).toBe(rows.get('middle')! + 1)
+    expect(rows.get('long-branch')).toBe(rows.get('recent-parent')! + 1)
+    expect(rows.get('short-branch')).toBe(rows.get('long-branch'))
+  })
+
+  it('moves an intact ancestor branch up to the gap without lengthening its internal links', () => {
+    const rows = renderedGenerations({
+      ...generationLayoutDocument,
+      persons: [...generationLayoutDocument.persons, layoutPerson('grandparent', null)],
+      relationships: [
+        ...generationLayoutDocument.relationships,
+        parentChild('grandparent-mother', 'grandparent', 'mother'),
+      ],
+    })
+    expect(rows.get('mother')).toBe(rows.get('child')! - 1)
+    expect(rows.get('grandparent')).toBe(rows.get('mother')! - 1)
+  })
+
+  it('places each parent couple in the order of their married children', () => {
+    const document: FamilyTreeDocument = {
+      schemaVersion: 1,
+      persons: [
+        layoutPerson('mother-h', null, 'woman'),
+        layoutPerson('father-h', null, 'man'),
+        layoutPerson('mother-e', null, 'woman'),
+        layoutPerson('father-e', null, 'man'),
+        layoutPerson('h', null, 'woman'),
+        layoutPerson('e', null, 'man'),
+      ],
+      relationships: [
+        marriage('parents-h', 'mother-h', 'father-h'),
+        marriage('parents-e', 'mother-e', 'father-e'),
+        marriage('couple', 'h', 'e'),
+        parentChild('h-mother', 'mother-h', 'h'),
+        parentChild('h-father', 'father-h', 'h'),
+        parentChild('e-mother', 'mother-e', 'e'),
+        parentChild('e-father', 'father-e', 'e'),
+      ],
+    }
+    const { nodes } = createGenerationTreeProjector(document)(1280, undefined)
+    const x = new Map(nodes.map(({ id, position }) => [id, position.x]))
+    expect(x.get('e')).toBeLessThan(x.get('h')!)
+    expect(x.get('father-e')).toBeLessThan(x.get('mother-e')!)
+    expect(x.get('mother-e')).toBeLessThan(x.get('father-h')!)
+    expect(x.get('father-h')).toBeLessThan(x.get('mother-h')!)
+  })
 })
 
 const documentFixture: FamilyTreeDocument = {

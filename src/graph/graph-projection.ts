@@ -68,6 +68,7 @@ export type RelationshipEdgeData = Record<string, unknown> & {
   origin: NonNullable<Relationship['origin']>
   originLabel: string
   comment: string | null
+  generationScale?: number
 }
 
 export type GraphSelection =
@@ -1284,28 +1285,167 @@ export const createFamilyTreeProjector = (
   )
 }
 
+const compactGenerationLayers = ({ components, childrenByComponent }: FamilyComponentGraph) => {
+  const byId = new Map(components.map((component) => [component.id, component]))
+  const neighbours = new Map(components.map((component) => [
+    component, [] as { component: FamilyComponent; direction: -1 | 1 }[],
+  ]))
+  for (const parent of components) {
+    for (const childId of childrenByComponent.get(parent.id) ?? []) {
+      const child = byId.get(childId)!
+      neighbours.get(parent)!.push({ component: child, direction: 1 })
+      neighbours.get(child)!.push({ component: parent, direction: -1 })
+    }
+  }
+
+  let moved: boolean
+  do {
+    moved = false
+    const unseen = new Set(components)
+    for (const start of unseen) {
+      // Keep each already-adjacent branch intact while moving it towards the next branch.
+      const branch = new Set([start])
+      for (const current of branch) {
+        unseen.delete(current)
+        for (const { component, direction } of neighbours.get(current)!) {
+          if (unseen.has(component) && (component.layer - current.layer) * direction === 1) {
+            branch.add(component)
+          }
+        }
+      }
+
+      let incoming = 0
+      let outgoing = 0
+      let firstShift = -Infinity
+      let lastShift = Infinity
+      for (const current of branch) {
+        for (const { component, direction } of neighbours.get(current)!) {
+          if (branch.has(component)) continue
+          const slack = (component.layer - current.layer) * direction - 1
+          if (direction < 0) {
+            incoming += 1
+            firstShift = Math.max(firstShift, -slack)
+          } else {
+            outgoing += 1
+            lastShift = Math.min(lastShift, slack)
+          }
+          // A branch moved earlier in this pass may now be adjacent.
+          if (slack === 0) {
+            firstShift = Math.max(firstShift, 0)
+            lastShift = Math.min(lastShift, 0)
+          }
+        }
+      }
+
+      if (firstShift > lastShift || incoming === outgoing) continue
+      const shift = outgoing > incoming ? lastShift : firstShift
+      if (shift === 0) continue
+      for (const current of branch) current.layer += shift
+      moved = true
+    }
+  } while (moved)
+}
+
+interface GenerationGroup {
+  layer: number
+  people: Person[]
+  linksByLayer: Map<number, string[]>
+}
+
+const orderGenerationGroups = (rows: GenerationGroup[][]) => {
+  const order = new Map<string, number>()
+  for (const row of rows) {
+    row.flatMap(({ people }) => people).forEach((person, index) => order.set(person.id, index))
+  }
+
+  // When neighbouring groups swap, only crossings between their links can change.
+  const crossingsRemoved = (left: GenerationGroup, right: GenerationGroup) => {
+    let difference = 0
+    for (const [layer, leftLinks] of left.linksByLayer) {
+      const rightLinks = right.linksByLayer.get(layer)
+      if (!rightLinks) continue
+      const orderedRight = rightLinks.map((id) => order.get(id)!).sort((first, second) => first - second)
+      const orderedLeft = leftLinks.map((id) => order.get(id)!).sort((first, second) => first - second)
+      let before = 0
+      let through = 0
+      for (const position of orderedLeft) {
+        while (before < orderedRight.length && orderedRight[before] < position) before += 1
+        through = Math.max(through, before)
+        while (through < orderedRight.length && orderedRight[through] === position) through += 1
+        difference += before - (orderedRight.length - through)
+      }
+    }
+    return difference
+  }
+
+  let swapped: boolean
+  do {
+    swapped = false
+    for (const row of rows) {
+      for (let index = 1; index < row.length; index += 1) {
+        const left = row[index - 1]
+        const right = row[index]
+        if (crossingsRemoved(left, right) <= 0) continue
+        let position = order.get(left.people[0].id)!
+        for (const person of right.people) order.set(person.id, position++)
+        for (const person of left.people) order.set(person.id, position++)
+        row[index - 1] = right
+        row[index] = left
+        swapped = true
+      }
+    }
+  } while (swapped)
+}
+
 export const createGenerationTreeProjector = (
   document: FamilyTreeDocument,
-  generations: ReadonlyMap<string, number>,
+  fullDocument = document,
 ) => {
+  const graph = createLayeredFamilyComponentGraph(fullDocument)
+  compactGenerationLayers(graph)
+  const layerByGroup = new Map(graph.components.map(({ id, layer }) => [id, layer]))
   const positions = createGeneratedPositions(document)
-  const peopleByGeneration = new Map<number, Person[]>()
-  for (const person of document.persons) {
-    const generation = generations.get(person.id) ?? 0
-    const row = peopleByGeneration.get(generation) ?? []
-    row.push(person)
-    peopleByGeneration.set(generation, row)
+  const groups = new Map<string, GenerationGroup>()
+  const groupByPerson = new Map<string, GenerationGroup>()
+  const groupsByGeneration = new Map<number, GenerationGroup[]>()
+  const orderedPeople = [...document.persons].sort(
+    (first, second) => (positions.get(first.id)?.x ?? 0) - (positions.get(second.id)?.x ?? 0),
+  )
+  for (const person of orderedPeople) {
+    const groupId = graph.componentByPerson.get(person.id) ?? person.id
+    let group = groups.get(groupId)
+    if (!group) {
+      const layer = layerByGroup.get(groupId) ?? 0
+      group = { layer, people: [], linksByLayer: new Map() }
+      groups.set(groupId, group)
+      const row = groupsByGeneration.get(layer) ?? []
+      row.push(group)
+      groupsByGeneration.set(layer, row)
+    }
+    group.people.push(person)
+    groupByPerson.set(person.id, group)
   }
-  const rows = [...peopleByGeneration.entries()]
+
+  const addLink = (group: GenerationGroup, toLayer: number, toId: string) => {
+    const links = group.linksByLayer.get(toLayer) ?? []
+    links.push(toId)
+    group.linksByLayer.set(toLayer, links)
+  }
+  for (const relationship of document.relationships) {
+    if (relationship.type !== 'parent-child') continue
+    const parent = groupByPerson.get(relationship.fromId)
+    const child = groupByPerson.get(relationship.toId)
+    if (!parent || !child || parent.layer >= child.layer) continue
+    addLink(parent, child.layer, relationship.toId)
+    addLink(child, parent.layer, relationship.fromId)
+  }
+  const groupRows = [...groupsByGeneration.entries()]
     .sort(([first], [second]) => first - second)
-    .map(([, people]) => people.sort(
-      (first, second) => (positions.get(first.id)?.x ?? 0) - (positions.get(second.id)?.x ?? 0),
-    ))
+    .map(([, row]) => row)
+  orderGenerationGroups(groupRows)
+  const rows = groupRows.map((row) => row.flatMap(({ people }) => people))
   const largestRow = rows.reduce((largest, row) => Math.max(largest, row.length), 0)
-  const edges = document.relationships.map((relationship) => ({
-    ...projectRelationship(relationship, undefined),
-    selectable: false,
-  }))
+  const edges = document.relationships.map((relationship) => projectRelationship(relationship, undefined))
 
   return (viewportWidth: number, selection: GraphSelection) => {
     // Keep room for measured card geometry in world units, even on subpixel rows.
@@ -1338,7 +1478,22 @@ export const createGenerationTreeProjector = (
       4 * NODE_WIDTH / smallestWidth,
       GENERATION_TRANSFORM_COORDINATE_LIMIT / Math.max(width, y),
     )
-    return { nodes, edges, zoom, maxZoom }
+    const scales = new Map(nodes.map(({ id, data }) => [id, data.generationScale]))
+    const scaledEdges = edges.map((edge) => {
+      const scale = Math.min(scales.get(edge.source) ?? 1, scales.get(edge.target) ?? 1)
+      return {
+        ...edge,
+        type: 'generation',
+        selectable: false,
+        data: { ...edge.data!, generationScale: scale },
+        style: {
+          ...edge.style,
+          strokeWidth: 2.2 * scale,
+          ...(edge.style?.strokeDasharray ? { strokeDasharray: `${7 * scale} ${5 * scale}` } : {}),
+        },
+      }
+    })
+    return { nodes, edges: scaledEdges, zoom, maxZoom }
   }
 }
 

@@ -1490,10 +1490,6 @@ button {
   inset: 0;
 }
 
-.generation-tree-view .react-flow__edge-path {
-  vector-effect: non-scaling-stroke;
-}
-
 .generation-person {
   position: relative;
   width: 100%;
@@ -1501,15 +1497,19 @@ button {
 }
 
 .generation-person .person-node {
+  position: absolute;
+  inset: 0 auto auto 0;
   height: 88px;
   overflow: hidden;
-}
-
-.generation-person .person-node--selected {
-  transform: none;
+  transform-origin: top left;
 }
 
 .generation-person .react-flow__handle {
-  opacity: 0;
+  width: 0;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  visibility: hidden;
   pointer-events: none;
 }

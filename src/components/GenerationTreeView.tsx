@@ -1,20 +1,45 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ConnectionMode, Controls, Panel, ReactFlow, useReactFlow } from '@xyflow/react'
+import {
+  BaseEdge, ConnectionMode, Controls, EdgeText, Panel, ReactFlow, getSimpleBezierPath,
+  useReactFlow, type Edge, type EdgeProps,
+} from '@xyflow/react'
 
 import type { FamilyTreeDocument } from '../domain/types'
 import {
   createGenerationTreeProjector,
   type GenerationGraphNode,
   type GraphSelection,
+  type RelationshipEdgeData,
 } from '../graph/graph-projection'
 import PersonNode from './PersonNode'
 
 const nodeTypes = { person: PersonNode }
 const proOptions = { hideAttribution: true }
 
+function GenerationEdge({
+  id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
+  style, markerEnd, label, labelStyle, labelBgStyle, data,
+}: EdgeProps<Edge<RelationshipEdgeData>>) {
+  const [path, labelX, labelY] = getSimpleBezierPath({
+    sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
+  })
+  return (
+    <>
+      <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={0} />
+      {label && (
+        <g transform={`translate(${labelX} ${labelY}) scale(${data?.generationScale ?? 1})`}>
+          <EdgeText x={0} y={0} label={label} labelStyle={labelStyle} labelBgStyle={labelBgStyle} labelBgPadding={[4, 2]} />
+        </g>
+      )}
+    </>
+  )
+}
+
+const edgeTypes = { generation: GenerationEdge }
+
 interface GenerationTreeViewProps {
   document: FamilyTreeDocument
-  generations: ReadonlyMap<string, number>
+  fullDocument: FamilyTreeDocument
   selection: GraphSelection
   onSelectPerson: (personId: string | null) => void
   fitViewRequest: number
@@ -69,11 +94,11 @@ function GenerationControls({ zoom, width, fitViewRequest, focusNode, focusReque
 }
 
 export default function GenerationTreeView({
-  document, generations, selection, onSelectPerson, fitViewRequest, focusPersonId, focusRequest,
+  document, fullDocument, selection, onSelectPerson, fitViewRequest, focusPersonId, focusRequest,
 }: GenerationTreeViewProps) {
   const container = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const project = useMemo(() => createGenerationTreeProjector(document, generations), [document, generations])
+  const project = useMemo(() => createGenerationTreeProjector(document, fullDocument), [document, fullDocument])
   const projection = useMemo(() => project(Math.max(1, width), selection), [project, selection, width])
 
   useLayoutEffect(() => {
@@ -93,6 +118,7 @@ export default function GenerationTreeView({
           nodes={projection.nodes}
           edges={projection.edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           connectionMode={ConnectionMode.Loose}
           defaultViewport={{ x: 0, y: 0, zoom: projection.zoom }}
           minZoom={Math.min(0.01, projection.zoom / 10)}

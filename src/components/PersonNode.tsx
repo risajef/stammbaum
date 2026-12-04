@@ -135,7 +135,7 @@ function PersonNode({ data, selected }: NodeProps<PersonGraphNode>) {
   const card = (
     <div
       className={nodeClasses}
-      style={inGenerationView ? { ...colorStyle, zoom: data.generationScale } : colorStyle}
+      style={inGenerationView ? { ...colorStyle, transform: `scale(${data.generationScale})` } : colorStyle}
       title={inGenerationView ? data.label : data.comment ?? undefined}
     >
       {!inGenerationView && topAndMarriageHandles}

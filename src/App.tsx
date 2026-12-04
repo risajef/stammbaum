@@ -1696,7 +1696,7 @@ function App() {
             <PersonNodeAppearanceContext value={personNodeAppearance}>{isGenerationView ? (
               <GenerationTreeView
                 document={visibleDocument}
-                generations={personGenerations}
+                fullDocument={document}
                 selection={selection}
                 fitViewRequest={fitViewRequest}
                 focusPersonId={focusPersonId}
