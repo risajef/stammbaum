@@ -80,6 +80,7 @@ import {
   createFilteredExportFileName,
 } from './persistence/filtered-export'
 import { parseFamilyTreeYaml, serializeFamilyTreeYaml } from './persistence/yaml'
+import { generateViewStatisticsHtml } from './statistics/report.mjs'
 
 import '@xyflow/react/dist/style.css'
 
@@ -1300,6 +1301,30 @@ function App() {
     }
   }
 
+  const handleOpenStatistics = () => {
+    if (visibleDocument.persons.length === 0) return
+
+    let reportTab: Window | null = null
+    try {
+      const html = generateViewStatisticsHtml(visibleDocument)
+      reportTab = window.open('', '_blank')
+      if (!reportTab) throw new Error('Der Browser hat den neuen Tab blockiert.')
+
+      reportTab.opener = null
+      reportTab.document.open()
+      reportTab.document.write(html)
+      reportTab.document.close()
+      setWorkflowError(null)
+    } catch (error: unknown) {
+      reportTab?.close()
+      setWorkflowError(
+        error instanceof Error
+          ? `Die Statistik konnte nicht geöffnet werden: ${error.message}`
+          : 'Die Statistik konnte nicht geöffnet werden.',
+      )
+    }
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -1342,6 +1367,9 @@ function App() {
           </button>
           <button className="toolbar-button" type="button" disabled={isWriting || isRefreshing} onClick={handleExportFile}>
             Exportieren
+          </button>
+          <button className="toolbar-button" type="button" disabled={visibleDocument.persons.length === 0} onClick={handleOpenStatistics}>
+            Statistik
           </button>
           <span className={`save-state${isDirty ? ' save-state--dirty' : ''}`}>{saveState}</span>
         </div>

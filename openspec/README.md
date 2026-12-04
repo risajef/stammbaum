@@ -19,6 +19,8 @@ Do not replace a behavior decision with a chat-only note. Keep the relevant prop
 
 ## Generate family statistics
 
+In the app, **Statistik** next to **Exportieren** opens the report in a new browser tab. The app builds the report locally from the current filtered view, including unsaved edits. The report counts relationships whose two endpoints are in that view. Click **Statistik** again after changing the view or editing the tree to open a fresh report.
+
 Run the generator from the repository root after installing dependencies with `npm ci`. When running in WSL, use Linux paths such as `/home/wer/Code/…` for files shown under `\\wsl.localhost\Ubuntu` in Windows Explorer.
 
 ```bash
