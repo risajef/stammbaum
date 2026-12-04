@@ -1349,52 +1349,74 @@ const compactGenerationLayers = ({ components, childrenByComponent }: FamilyComp
 interface GenerationGroup {
   layer: number
   people: Person[]
-  linksByLayer: Map<number, string[]>
+  childrenByLayer: Map<number, string[]>
 }
 
 const orderGenerationGroups = (rows: GenerationGroup[][]) => {
-  const order = new Map<string, number>()
-  for (const row of rows) {
-    row.flatMap(({ people }) => people).forEach((person, index) => order.set(person.id, index))
-  }
+  const position = new Map<string, number>()
 
-  // When neighbouring groups swap, only crossings between their links can change.
-  const crossingsRemoved = (left: GenerationGroup, right: GenerationGroup) => {
-    let difference = 0
-    for (const [layer, leftLinks] of left.linksByLayer) {
-      const rightLinks = right.linksByLayer.get(layer)
-      if (!rightLinks) continue
-      const orderedRight = rightLinks.map((id) => order.get(id)!).sort((first, second) => first - second)
-      const orderedLeft = leftLinks.map((id) => order.get(id)!).sort((first, second) => first - second)
-      let before = 0
-      let through = 0
-      for (const position of orderedLeft) {
-        while (before < orderedRight.length && orderedRight[before] < position) before += 1
-        through = Math.max(through, before)
-        while (through < orderedRight.length && orderedRight[through] === position) through += 1
-        difference += before - (orderedRight.length - through)
-      }
-    }
-    return difference
-  }
+  // Finish each younger row before using its children's positions to order their parents.
+  for (let rowIndex = rows.length - 1; rowIndex >= 0; rowIndex -= 1) {
+    const row = rows[rowIndex]
+    const anchored = row.flatMap((group) => {
+      const children = [...group.childrenByLayer.values()].flat()
+        .map((id) => position.get(id)!).sort((first, second) => first - second)
+      if (children.length === 0) return []
+      const middle = (children.length - 1) / 2
+      return [{
+        group,
+        first: children[0],
+        last: children.at(-1)!,
+        median: (children[Math.floor(middle)] + children[Math.ceil(middle)]) / 2,
+      }]
+    }).sort((first, second) => first.median - second.median)
 
-  let swapped: boolean
-  do {
-    swapped = false
-    for (const row of rows) {
-      for (let index = 1; index < row.length; index += 1) {
-        const left = row[index - 1]
-        const right = row[index]
-        if (crossingsRemoved(left, right) <= 0) continue
-        let position = order.get(left.people[0].id)!
-        for (const person of right.people) order.set(person.id, position++)
-        for (const person of left.people) order.set(person.id, position++)
-        row[index - 1] = right
-        row[index] = left
+    // Shared descendants can interleave ranges. Improve those cases using only
+    // links to the rows already placed below, leaving separate branches ordered.
+    let swapped: boolean
+    do {
+      swapped = false
+      for (let index = 1; index < anchored.length; index += 1) {
+        const left = anchored[index - 1]
+        const right = anchored[index]
+        if (left.last <= right.first || right.last <= left.first) continue
+        if (generationCrossingsRemoved(left.group, right.group, position) <= 0) continue
+        anchored[index - 1] = right
+        anchored[index] = left
         swapped = true
       }
+    } while (swapped)
+
+    let anchoredIndex = 0
+    for (let index = 0; index < row.length; index += 1) {
+      if (row[index].childrenByLayer.size > 0) row[index] = anchored[anchoredIndex++].group
     }
-  } while (swapped)
+    const people = row.flatMap((group) => group.people)
+    people.forEach((person, index) => position.set(person.id, (index + 0.5) / people.length))
+  }
+}
+
+const generationCrossingsRemoved = (
+  left: GenerationGroup,
+  right: GenerationGroup,
+  position: ReadonlyMap<string, number>,
+) => {
+  let difference = 0
+  for (const [layer, leftChildren] of left.childrenByLayer) {
+    const rightChildren = right.childrenByLayer.get(layer)
+    if (!rightChildren) continue
+    const orderedRight = rightChildren.map((id) => position.get(id)!).sort((first, second) => first - second)
+    const orderedLeft = leftChildren.map((id) => position.get(id)!).sort((first, second) => first - second)
+    let before = 0
+    let through = 0
+    for (const x of orderedLeft) {
+      while (before < orderedRight.length && orderedRight[before] < x) before += 1
+      through = Math.max(through, before)
+      while (through < orderedRight.length && orderedRight[through] === x) through += 1
+      difference += before - (orderedRight.length - through)
+    }
+  }
+  return difference
 }
 
 export const createGenerationTreeProjector = (
@@ -1416,7 +1438,7 @@ export const createGenerationTreeProjector = (
     let group = groups.get(groupId)
     if (!group) {
       const layer = layerByGroup.get(groupId) ?? 0
-      group = { layer, people: [], linksByLayer: new Map() }
+      group = { layer, people: [], childrenByLayer: new Map() }
       groups.set(groupId, group)
       const row = groupsByGeneration.get(layer) ?? []
       row.push(group)
@@ -1426,18 +1448,14 @@ export const createGenerationTreeProjector = (
     groupByPerson.set(person.id, group)
   }
 
-  const addLink = (group: GenerationGroup, toLayer: number, toId: string) => {
-    const links = group.linksByLayer.get(toLayer) ?? []
-    links.push(toId)
-    group.linksByLayer.set(toLayer, links)
-  }
   for (const relationship of document.relationships) {
     if (relationship.type !== 'parent-child') continue
     const parent = groupByPerson.get(relationship.fromId)
     const child = groupByPerson.get(relationship.toId)
     if (!parent || !child || parent.layer >= child.layer) continue
-    addLink(parent, child.layer, relationship.toId)
-    addLink(child, parent.layer, relationship.fromId)
+    const children = parent.childrenByLayer.get(child.layer) ?? []
+    children.push(relationship.toId)
+    parent.childrenByLayer.set(child.layer, children)
   }
   const groupRows = [...groupsByGeneration.entries()]
     .sort(([first], [second]) => first - second)

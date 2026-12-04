@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { generationBranches } from '../tests/fixtures/generation-branches'
+
 const children = Array.from({ length: 80 }, (_, index) => ({
   id: `child-${index}`,
   firstName: `Kind ${index}`,
@@ -38,6 +40,9 @@ test.beforeEach(async ({ page }) => {
     Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, value: undefined })
   })
   await page.goto('/')
+})
+
+const openTreeFile = async (page: Page, contents: string) => {
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Öffnen' }).click(),
@@ -45,12 +50,15 @@ test.beforeEach(async ({ page }) => {
   await chooser.setFiles({
     name: 'generationen.yaml',
     mimeType: 'application/yaml',
-    buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, persons, relationships })),
+    buffer: Buffer.from(contents),
   })
   await expect(page.getByText('Geöffnet: generationen.yaml')).toBeVisible()
-})
+}
+
+const openDenseTree = (page: Page) => openTreeFile(page, JSON.stringify({ schemaVersion: 1, persons, relationships }))
 
 test('ordnet dichte und dünne Generationen auf einer fensterbreiten Arbeitsfläche an', async ({ page }) => {
+  await openDenseTree(page)
   await openGenerationView(page)
   await expect(page.getByRole('complementary', { name: 'Detailinspektor' })).toHaveCount(0)
   const canvas = page.locator('.flow-surface')
@@ -76,6 +84,7 @@ test('ordnet dichte und dünne Generationen auf einer fensterbreiten Arbeitsflä
 })
 
 test('zeigt gefilterte Personen einmal und zeichnet ihre Ehe- und Eltern-Kind-Beziehungen', async ({ page }) => {
+  await openDenseTree(page)
   await openGenerationView(page)
   const place = page.getByRole('combobox', { name: 'Ortschaft' })
   await place.selectOption('Siblingen')
@@ -91,6 +100,7 @@ test('zeigt gefilterte Personen einmal und zeichnet ihre Ehe- und Eltern-Kind-Be
 })
 
 test('lässt Personen auswählen und schützt ihre Position beim Ziehen', async ({ page }) => {
+  await openDenseTree(page)
   await openGenerationView(page)
   await expect(page.getByRole('button', { name: 'Person anlegen' })).toBeDisabled()
   const anna = person(page, 'Anna Weber')
@@ -108,6 +118,7 @@ test('lässt Personen auswählen und schützt ihre Position beim Ziehen', async 
 })
 
 test('zoomt am Mauszeiger bis zur lesbaren Karte und setzt auf Fensterbreite zurück', async ({ page }) => {
+  await openDenseTree(page)
   await openGenerationView(page)
   const child = person(page, 'Kind 40 Weber')
   const neighbor = person(page, 'Kind 41 Weber')
@@ -150,6 +161,7 @@ test('zoomt am Mauszeiger bis zur lesbaren Karte und setzt auf Fensterbreite zur
 })
 
 test('fokussiert einen Suchtreffer aus einer dichten Generation in lesbarer Grösse', async ({ page }) => {
+  await openDenseTree(page)
   await openGenerationView(page)
   const child = person(page, 'Kind 40 Weber')
   await page.getByRole('searchbox', { name: 'Personensuche' }).fill('Kind 40')
@@ -165,6 +177,7 @@ test('fokussiert einen Suchtreffer aus einer dichten Generation in lesbarer Grö
 })
 
 test('hält Kanten, Pfeile, Ehesymbole und Rahmen beim tiefen Zoom proportional', async ({ page }) => {
+  await openDenseTree(page)
   await openGenerationView(page)
   const child = person(page, 'Kind 40 Weber')
   const childBefore = await child.boundingBox()
@@ -200,4 +213,44 @@ test('hält Kanten, Pfeile, Ehesymbole und Rahmen beim tiefen Zoom proportional'
   expect(measurements.labelRatio).toBeLessThan(0.2)
   expect(measurements.labelFrameRatio).toBeLessThan(0.013)
   expect(measurements.cardFrameRatio).toBeCloseTo(3 / 148, 3)
+})
+
+test('zeichnet die Elternkurven von drei unabhängigen Zweigen kreuzungsfrei', async ({ page }) => {
+  await openTreeFile(page, JSON.stringify(generationBranches))
+  await openGenerationView(page)
+  const links = generationBranches.relationships.filter(({ type, toId }) => type === 'parent-child' && toId.length === 1)
+  for (const { id } of links) {
+    await expect(page.getByTestId(`rf__edge-${id}`).locator('.react-flow__edge-path')).toBeAttached()
+  }
+
+  const drawing = await page.locator('.generation-tree-view').evaluate((container, links) => {
+    const paths = links.map(({ id, toId }) => {
+      const path = container.querySelector<SVGPathElement>(`[data-testid="rf__edge-${id}"] .react-flow__edge-path`)!
+      const length = path.getTotalLength()
+      return { toId, path, length, start: path.getPointAtLength(0), end: path.getPointAtLength(length) }
+    }).sort((first, second) => first.start.x - second.start.x)
+
+    // Compare the drawn curves at the same vertical position, allowing shared child endpoints.
+    const xAt = ({ path, length, start, end }: typeof paths[number], fraction: number) => {
+      const y = start.y + (end.y - start.y) * fraction
+      let lower = 0
+      let upper = length
+      for (let step = 0; step < 18; step += 1) {
+        const middle = (lower + upper) / 2
+        if (path.getPointAtLength(middle).y < y) lower = middle
+        else upper = middle
+      }
+      return path.getPointAtLength((lower + upper) / 2).x
+    }
+
+    let reversedSamples = 0
+    for (let step = 1; step < 20; step += 1) {
+      const xs = paths.map((path) => xAt(path, step / 20))
+      for (let index = 1; index < xs.length; index += 1) {
+        if (xs[index] < xs[index - 1] - 0.01) reversedSamples += 1
+      }
+    }
+    return { reversedSamples, childrenFromLeft: paths.map(({ toId }) => toId) }
+  }, links)
+  expect(drawing).toEqual({ reversedSamples: 0, childrenFromLeft: ['a', 'a', 'b', 'b', 'c', 'c'] })
 })

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { generationBranches } from '../../tests/fixtures/generation-branches'
+
 import {
   createFamilyTreeProjector,
   createGenerationTreeProjector,
@@ -98,6 +100,33 @@ describe('generation view layout', () => {
     })
     expect(rows.get('mother')).toBe(rows.get('child')! - 1)
     expect(rows.get('grandparent')).toBe(rows.get('mother')! - 1)
+  })
+
+  it('orders three independent branches from the youngest row through both generations above', () => {
+    const { nodes } = createGenerationTreeProjector(generationBranches)(1280, undefined)
+    const y = [...new Set(nodes.map(({ position }) => position.y))]
+    const rows = y.map((top) => nodes.filter(({ position }) => position.y === top))
+    const branches = rows.map((row) =>
+      row.sort((first, second) => first.position.x - second.position.x)
+        .map(({ id }) => id[0]).join(''),
+    )
+    expect(branches).toEqual(['aaaabbbbcccc', 'aabbcc', 'abc'])
+  })
+
+  it('keeps both paths to a common ancestor and renders her once', () => {
+    const document: FamilyTreeDocument = {
+      ...generationBranches,
+      relationships: generationBranches.relationships.map((relationship) =>
+        relationship.id === 'bmm-bm' ? parentChild('amm-bm', 'amm', 'bm') : relationship,
+      ),
+    }
+    const project = createGenerationTreeProjector(document)
+    const { nodes, edges } = project(1280, undefined)
+    expect(nodes.filter(({ id }) => id === 'amm')).toHaveLength(1)
+    expect(edges.filter(({ source, data }) => source === 'amm' && data?.relationshipType === 'parent-child')
+      .map(({ target }) => target).sort())
+      .toEqual(['am', 'bm'])
+    expect(createGenerationTreeProjector(document)(1280, undefined)).toEqual(project(1280, undefined))
   })
 
   it('places each parent couple in the order of their married children', () => {
