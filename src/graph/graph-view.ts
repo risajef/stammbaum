@@ -164,8 +164,8 @@ export const getAncestorCompleteness = (document: FamilyTreeDocument, anchorId: 
   if (!anchor) return null
 
   const { parentsByChild } = familyIndexesFor(document)
-  const rows: { capacity: bigint; slots: { person: Person; start: number; width: number }[] }[] = []
-  let frontier = [{ person: anchor, start: 0, path: [anchor.id] }]
+  const rows: { capacity: bigint; slots: { person: Person; branch: string; start: number; width: number }[] }[] = []
+  let frontier = [{ person: anchor, branch: '', start: 0, path: [anchor.id] }]
   let width = 100
   let capacity = 1n
   let hasAmbiguousParents = false
@@ -175,7 +175,7 @@ export const getAncestorCompleteness = (document: FamilyTreeDocument, anchorId: 
     width /= 2
     capacity *= 2n
     const next: typeof frontier = []
-    for (const { person, start, path } of frontier) {
+    for (const { person, branch, start, path } of frontier) {
       const parentIds = [...(parentsByChild.get(person.id) ?? [])].sort()
       if (parentIds.length > 2) {
         hasAmbiguousParents = true
@@ -188,10 +188,10 @@ export const getAncestorCompleteness = (document: FamilyTreeDocument, anchorId: 
           hasCycle = true
           return
         }
-        next.push({ person: parent, start: start + index * width, path: [...path, parent.id] })
+        next.push({ person: parent, branch: branch + index, start: start + index * width, path: [...path, parent.id] })
       })
     }
-    rows.push({ capacity, slots: next.map(({ person, start }) => ({ person, start, width })) })
+    rows.push({ capacity, slots: next.map(({ person, branch, start }) => ({ person, branch, start, width })) })
     frontier = next
   }
 
