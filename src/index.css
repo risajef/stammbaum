@@ -809,7 +809,6 @@ button {
 }
 
 .person-node--categorized {
-  --person-accent: oklch(46% 0.14 var(--person-hue));
   --person-name: oklch(28% 0.06 var(--person-hue));
   --person-surface: oklch(var(--person-lightness) 0.10 var(--person-hue));
 }

@@ -62,6 +62,7 @@ export const marriageLayoutHandleIds = {
 export type RelationshipEdgeData = Record<string, unknown> & {
   relationshipId: string
   representedRelationshipIds?: string[]
+  highlighted?: true
   relationshipType: Relationship['type']
   status: Relationship['status']
   sourceUrl: Relationship['sourceUrl']
@@ -1096,8 +1097,11 @@ const projectRelationship = (
   const isInferred = relationship.status === 'inferred'
   const isParentChild = relationship.type === 'parent-child'
   const selected = selection?.type === 'relationship' && selection.id === relationship.id
+  const highlighted = selection?.type === 'person' &&
+    (selection.id === endpoints.source || selection.id === endpoints.target)
+  const emphasized = selected || highlighted
   const comment = relationship.comment?.trim() || undefined
-  const edgeColor = selected
+  const edgeColor = emphasized
     ? selectedEdgeColor
     : isParentChild ? '#385b59' : '#c6654c'
 
@@ -1130,11 +1134,12 @@ const projectRelationship = (
       : undefined,
     style: {
       stroke: edgeColor,
-      strokeWidth: selected ? 4 : 2.2,
+      strokeWidth: emphasized ? 4 : 2.2,
       ...(isInferred ? { strokeDasharray: '7 5' } : {}),
     },
     data: {
       relationshipId: relationship.id,
+      ...(highlighted ? { highlighted: true } : {}),
       relationshipType: relationship.type,
       status: relationship.status,
       sourceUrl: relationship.sourceUrl,

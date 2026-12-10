@@ -3,7 +3,6 @@ import {
   Background,
   ConnectionMode,
   Controls,
-  ReactFlow,
   useNodes,
   useReactFlow,
   type Connection,
@@ -65,6 +64,7 @@ import {
 import PersonNode, { createPersonColors, PersonNodeAppearanceContext, type PersonColorMode } from './components/PersonNode'
 import AncestorCompleteness from './components/AncestorCompleteness'
 import ChildGroupNode from './components/ChildGroupNode'
+import CompactOverviewFlow from './components/CompactOverviewFlow'
 import DuplicatePairsPanel from './components/DuplicatePairsPanel'
 import ForceTreeView from './components/ForceTreeView'
 import GenerationTreeView from './components/GenerationTreeView'
@@ -1042,6 +1042,7 @@ function App() {
     setSelection(undefined)
   }
 
+  const compactOverview = viewMode === 'overview' && projection.nodes.length >= 1000
   const isGenerationView = viewMode === 'generations'
   const visiblePersonCount = isGenerationView
     ? visibleDocument.persons.length
@@ -1776,7 +1777,11 @@ function App() {
                 fitViewRequest={fitViewRequest}
               />
             ) : (
-            <ReactFlow
+            <CompactOverviewFlow
+              enabled={compactOverview}
+              fitRequest={fitViewRequest}
+              focusPersonId={focusPersonId}
+              focusRequest={focusRequest}
               nodes={projection.nodes}
               edges={projection.edges}
               nodeTypes={nodeTypes}
@@ -1827,16 +1832,16 @@ function App() {
               isValidConnection={(connection) => classifyCurrentConnection(connection).ok}
               proOptions={proOptions}
             >
-              <FitViewOnRequest request={fitViewRequest} />
+              {!compactOverview && <FitViewOnRequest request={fitViewRequest} />}
               <CenterPersonOnSave
                 personId={personToCenter}
                 surfaceRef={flowSurfaceRef}
                 onCentered={handlePersonCentered}
               />
-              <FocusPersonOnRequest personId={focusPersonId} request={focusRequest} />
+              {!compactOverview && <FocusPersonOnRequest personId={focusPersonId} request={focusRequest} />}
               <Background color="#d9d0c2" gap={24} size={1} />
-              <Controls showInteractive={false} position="bottom-left" />
-            </ReactFlow>
+              {!compactOverview && <Controls showInteractive={false} position="bottom-left" />}
+            </CompactOverviewFlow>
             )}</PersonNodeAppearanceContext>
             {viewMode === 'marriage' && marriageProjection &&
               (marriageLayoutProgress || marriageLayoutError) && (

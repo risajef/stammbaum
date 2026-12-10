@@ -12,6 +12,7 @@ type CategoryColorMode = 'originPlace' | 'occupation'
 export type PersonColorMode = 'gender' | CategoryColorMode
 
 type CategoryColorStyle = CSSProperties & {
+  '--person-accent': string
   '--person-hue': number
   '--person-lightness': string
 }
@@ -37,14 +38,21 @@ export const createPersonColors = (persons: readonly Person[], mode: PersonColor
   if (mode === 'gender') return { mode }
 
   const values = [...new Set(persons.map((person) => person[mode]?.trim() ?? '').filter(Boolean))].sort()
-  const colors = new Map<string, CategoryColorStyle>(values.map((value, index) => [
-    value,
-    {
-      '--person-hue': (25 + index * goldenAngle) % 360,
+  const colors = new Map<string, CategoryColorStyle>(values.map((value, index) => {
+    const hue = (25 + index * goldenAngle) % 360
+    return [value, {
+      '--person-accent': `oklch(46% 0.14 ${hue})`,
+      '--person-hue': hue,
       '--person-lightness': surfaceLightness[index % surfaceLightness.length],
-    },
-  ]))
+    }]
+  }))
   return { mode, colors }
+}
+
+export function getPersonCategoryColor(personColors: PersonColors, data: Record<string, unknown>) {
+  if (personColors.mode === 'gender') return undefined
+  const value = data[personColors.mode]
+  return typeof value === 'string' ? personColors.colors.get(value) : undefined
 }
 
 function PersonNode({ data, selected }: NodeProps<PersonGraphNode>) {
@@ -58,9 +66,7 @@ function PersonNode({ data, selected }: NodeProps<PersonGraphNode>) {
   const categoryValue = personColors.mode === 'gender'
     ? undefined
     : data[personColors.mode]
-  const colorStyle = categoryValue && personColors.mode !== 'gender'
-    ? personColors.colors.get(categoryValue)
-    : undefined
+  const colorStyle = getPersonCategoryColor(personColors, data)
   const colorClass = personColors.mode === 'gender'
     ? genderClass
     : colorStyle ? 'person-node--categorized' : 'person-node--unknown'
