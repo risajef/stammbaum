@@ -38,6 +38,9 @@ test.describe('responsive Workbench', () => {
     await page.goto('/')
 
     await expect(page.getByRole('button', { name: 'Person anlegen' })).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: 'Personensuche' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Färbe nach' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeHidden()
     await expect(page.getByRole('region', { name: 'Stammbaum-Arbeitsfläche' })).toBeVisible()
     await expect(page.getByRole('complementary', { name: 'Detailinspektor' })).toBeVisible()
 
@@ -110,7 +113,47 @@ test.describe('responsive Workbench', () => {
     await assertNoOverlap(page, '.brand-lockup', '.topbar-actions')
     await assertNoOverlap(page, '.canvas-caption', '.canvas-status')
 
-    await page.getByRole('button', { name: 'Person anlegen' }).click()
+    const search = page.getByRole('button', { name: 'Suche', exact: true })
+    const filters = page.getByRole('button', { name: 'Filter', exact: true })
+    const editing = page.getByRole('button', { name: 'Bearbeitung', exact: true })
+    const personSearch = page.getByRole('searchbox', { name: 'Personensuche' })
+    const colors = page.getByRole('combobox', { name: 'Färbe nach' })
+    const addPerson = page.getByRole('button', { name: 'Person anlegen' })
+    for (const control of [search, filters, editing]) {
+      await expect(control).toHaveAttribute('aria-expanded', 'false', { timeout: 3000 })
+    }
+    await expect(personSearch).toBeHidden()
+    await expect(colors).toBeHidden()
+    await expect(addPerson).toBeHidden()
+
+    const surfaceTop = () => page.locator('.flow-surface').evaluate(
+      (surface) => surface.getBoundingClientRect().top + window.scrollY,
+    )
+    const topWithClosedControls = await surfaceTop()
+    expect(topWithClosedControls).toBeLessThan(300)
+
+    await search.click()
+    await expect(search).toHaveAttribute('aria-expanded', 'true')
+    await personSearch.fill('Anna')
+    await filters.click()
+    await expect(search).toHaveAttribute('aria-expanded', 'false')
+    await expect(personSearch).toBeHidden()
+    await expect(filters).toHaveAttribute('aria-expanded', 'true')
+    await colors.selectOption({ label: 'Ortschaft' })
+    expect(await surfaceTop()).toBeGreaterThan(topWithClosedControls)
+    await search.click()
+    await expect(colors).toBeHidden()
+    await expect(personSearch).toHaveValue('Anna')
+    await search.click()
+    await expect(personSearch).toBeHidden()
+    expect(await surfaceTop()).toBe(topWithClosedControls)
+
+    await filters.click()
+    await expect(colors).toHaveValue('originPlace')
+    await editing.click()
+    await expect(colors).toBeHidden()
+    await expect(editing).toHaveAttribute('aria-expanded', 'true')
+    await addPerson.click()
     const inspector = page.locator('.inspector-panel')
     await inspector.scrollIntoViewIfNeeded()
     await expect(inspector).toBeVisible()

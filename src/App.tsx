@@ -91,6 +91,14 @@ const proOptions = { hideAttribution: true }
 type ConnectionDraft = RelationshipConnectionDraft
 type ViewMode = 'overview' | 'force' | 'marriage' | 'parents' | 'generations'
 
+const mobileCanvasPanels = [
+  { id: 'search', label: 'Suche' },
+  { id: 'filter', label: 'Filter' },
+  { id: 'editing', label: 'Bearbeitung' },
+] as const
+
+type MobileCanvasPanel = (typeof mobileCanvasPanels)[number]['id']
+
 interface AppliedBloodlineFilter {
   mode: BloodlineMode
   anchorPersonId: string
@@ -225,6 +233,7 @@ function App() {
   )
   const [showDuplicates, setShowDuplicates] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('overview')
+  const [mobileCanvasPanel, setMobileCanvasPanel] = useState<MobileCanvasPanel | null>(null)
   const [personColorMode, setPersonColorMode] = useState<PersonColorMode>('gender')
   const [marriageProjection, setMarriageProjection] =
     useState<MarriageLayoutProjection | null>(null)
@@ -1386,7 +1395,7 @@ function App() {
       <div className={`workspace-grid${isGenerationView ? ' workspace-grid--generations' : ''}`}>
         <section className="canvas-panel" aria-label="Stammbaum-Arbeitsfläche">
           <div className="canvas-heading">
-            <div>
+            <div className="canvas-heading-title">
               <p className="section-label">
                 {viewMode === 'force'
                   ? 'Federungsansicht'
@@ -1402,7 +1411,25 @@ function App() {
                     : `${document.persons.length} ${document.persons.length === 1 ? 'Person' : 'Personen'}`}
               </p>
             </div>
-            <div className="canvas-heading-actions">
+            <div className="canvas-mobile-controls" role="group" aria-label="Werkzeuge für den Stammbaum">
+              {mobileCanvasPanels.map(({ id, label }) => (
+                <button
+                  key={id}
+                  aria-controls={`tree-${id}-panel`}
+                  aria-expanded={mobileCanvasPanel === id}
+                  className={`toolbar-button${mobileCanvasPanel === id ? ' toolbar-button--active' : ''}`}
+                  type="button"
+                  onClick={() => setMobileCanvasPanel((current) => current === id ? null : id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div
+              id="tree-editing-panel"
+              className="canvas-heading-actions"
+              data-mobile-open={mobileCanvasPanel === 'editing'}
+            >
               <div className="view-mode-toggle" aria-label="Arbeitsflächenansicht">
                 <button
                   aria-label="Übersicht"
@@ -1468,14 +1495,18 @@ function App() {
               >
                 <span aria-hidden="true">+</span>
               </button>
-              <span className="canvas-status">
-                <span className="status-dot" aria-hidden="true" />
-                Lokal
-              </span>
             </div>
+            <span className="canvas-status">
+              <span className="status-dot" aria-hidden="true" />
+              Lokal
+            </span>
           </div>
-          <div className="view-toolbar" aria-label="Ansichtsfilter">
-            <div className="view-search-group">
+          <div
+            className="view-toolbar"
+            aria-label="Ansichtsfilter"
+            data-mobile-open={mobileCanvasPanel === 'search' || mobileCanvasPanel === 'filter'}
+          >
+            <div id="tree-search-panel" className="view-search-group" data-mobile-open={mobileCanvasPanel === 'search'}>
               <label className="view-field view-field--search">
                 <span>Suche</span>
                 <input
@@ -1515,7 +1546,7 @@ function App() {
                 </button>
               </div>
             </div>
-            <div className="view-filters">
+            <div id="tree-filter-panel" className="view-filters" data-mobile-open={mobileCanvasPanel === 'filter'}>
               <div className="view-component-group">
                 <div className="view-field view-field--component">
                   <label htmlFor="tree-component">Komponente</label>
